@@ -482,7 +482,11 @@
         <tbody id="lbBody"><tr><td colspan="4"><span class="sk" style="width:100%"></span></td></tr></tbody>
       </table>
     </div>
-    <button class="btn ghost small" id="lbRefresh" data-i="lb_refresh"></button>
+    <p class="muted" id="lbSync"></p>
+    <div class="actions">
+      <button class="btn ghost small" id="lbRefresh" data-i="lb_refresh"></button>
+      <button class="btn ghost small" id="lbExport" data-i="lb_export"></button>
+    </div>
   </section>
 
   <!-- ================= PARRAINAGE ================= -->
@@ -614,7 +618,9 @@
 <script>
 /* ============ CONFIGURATION ============ */
 const CONFIG = {
-  FEE_WALLET: "E3VEgMXomioebmLrLT6zqGcVX7LtS2seKTcTbqUppMov",
+  FEE_WALLET: "76eqp6YxqSmfK1Zm1DNonScGGKeTQ88vuNm3UGyC4yBg",   // reçoit les frais
+  OLD_FEE_WALLETS: ["E3VEgMXomioebmLrLT6zqGcVX7LtS2seKTcTbqUppMov"], // anciens wallets de frais : leur historique reste dans le classement
+  REF_REGISTRY_WALLET: "E3VEgMXomioebmLrLT6zqGcVX7LtS2seKTcTbqUppMov", // ne jamais changer : les codes de parrainage déjà réservés y sont liés
   FEE_PERCENT: 1,
   REFERRAL_SHARE: 30,   // % des frais reversés au parrain
   HELIUS_KEY: "1bfe3af9-4603-4606-b48b-dc169de95c48",
@@ -622,8 +628,13 @@ const CONFIG = {
   HEAVY_BATCH_SIZE: 8,  // lots plus petits quand il faut aussi brûler ou récolter
   DUST_MAX_USD: 0.10,   // en dessous, un reste de token est proposé au brûlage
   PUMP_REWARDS: true,   // récompenses pump.fun + fermeture des comptes de suivi pump.fun (false pour couper)
+  LEDGER_URL: "ledger.json", // copie de l'historique publiée à côté du site (facultatif, voir « Télécharger les données »)
 };
 CONFIG.RPC_URL = "https://mainnet.helius-rpc.com/?api-key=" + CONFIG.HELIUS_KEY;
+// Tous les wallets de frais, l'actuel en premier : le classement additionne leur historique
+const FEE_WALLETS = [CONFIG.FEE_WALLET, ...(CONFIG.OLD_FEE_WALLETS || []).filter((w) => w && w !== CONFIG.FEE_WALLET)];
+const isFeeWallet = (a) => FEE_WALLETS.includes(a);
+const REG_WALLET = CONFIG.REF_REGISTRY_WALLET || CONFIG.FEE_WALLET;
 
 /* ============ TEXTES FR / EN ============ */
 const I18N = {
@@ -656,7 +667,7 @@ fr: {
   r_lowSol: "Pas assez de SOL pour payer les frais du réseau. Gardez au moins 0,0001 SOL sur votre wallet.",
   f1t: "Seulement {fee} %", f1d: "Rien à récupérer, rien à payer.", f2t: "Une seule validation", f2d: "Des centaines de comptes, une seule fenêtre à valider.",
   f3t: "Vos tokens intacts", f3d: "Rien n'est brûlé sans votre accord.", f4t: "Récompenses pump.fun", f4d: "Cashback, frais créateur et comptes pump.fun, récupérés automatiquement.",
-  h_recent: "Dernières récupérations", h_stat: "{amt} récupérés récemment par {n} wallet{s}", h_feedEmpty: "Aucune récupération pour l'instant. Soyez le premier !",
+  h_recent: "Dernières récupérations", h_stat: "{amt} récupérés par {n} wallet{s} depuis le lancement", h_feedEmpty: "Aucune récupération pour l'instant. Soyez le premier !",
   h_feedErr: "Historique indisponible pour le moment.", h_haveCode: "Vous avez un code de parrainage ?",
   fx_arrived: "arrivés dans votre wallet", fx_close: "Touchez pour fermer",
   e_cancel: "Vous avez annulé dans votre wallet.", e_rentTo: "Un des wallets qui reçoit un paiement est vide : il doit contenir au moins 0,001 SOL.",
@@ -677,8 +688,11 @@ fr: {
   p_sub: "L'état de votre wallet et votre historique sur RentBack.", p_locked: "Connectez votre wallet pour voir votre profil.",
   p_photo: "Changer la photo", p_photoReset: "Photo par défaut", p_editName: "Modifier le pseudo", p_switch: "Changer de wallet", p_namePh: "Votre pseudo", p_save: "OK",
   p_acc: "Comptes de tokens", p_empty: "Comptes à fermer", p_reclaim: "Récupérable (net)", p_hist: "Votre historique RentBack", p_ops: "Opérations", p_total: "SOL récupérés", p_rank: "Rang",
-  p_note: "L'historique est lu directement sur la blockchain, à partir des opérations récentes du service.", p_disconnect: "Déconnecter",
-  lb_sub: "Les wallets qui ont récupéré le plus de SOL, calculé sur les 100 dernières opérations du service.",
+  p_note: "Votre historique est lu sur la blockchain, depuis votre toute première opération.", p_disconnect: "Déconnecter",
+  lb_sub: "Tous les wallets qui ont utilisé RentBack depuis le lancement. Chaque opération est inscrite pour toujours sur la blockchain Solana : le classement ne repart jamais de zéro.",
+  lb_sync: "Lecture de tout l'historique sur la blockchain… {n} opérations lues pour l'instant.",
+  lb_since: "Historique complet : {n} opérations depuis le {date}.",
+  lb_export: "Télécharger les données",
   lb_total: "SOL récupérés", lb_users: "Wallets", lb_ops: "Opérations", lb_thWallet: "Wallet",
   lb_me: "Vous êtes <b>#{rank}</b> avec <b class='ok'>{amt}</b> récupérés en {n} opération{s}.",
   lb_meNone: "Vous n'apparaissez pas encore dans le classement. Lancez votre première récupération !",
@@ -785,7 +799,7 @@ en: {
   r_lowSol: "Not enough SOL for network fees. Keep at least 0.0001 SOL in your wallet.",
   f1t: "Only {fee}%", f1d: "Nothing to reclaim, nothing to pay.", f2t: "One approval", f2d: "Hundreds of accounts, a single window to approve.",
   f3t: "Your tokens stay put", f3d: "Nothing is burned unless you choose to.", f4t: "pump.fun rewards", f4d: "Cashback, creator fees and pump.fun accounts, collected automatically.",
-  h_recent: "Latest reclaims", h_stat: "{amt} reclaimed recently by {n} wallet{s}", h_feedEmpty: "No reclaims yet. Be the first!",
+  h_recent: "Latest reclaims", h_stat: "{amt} reclaimed by {n} wallet{s} since launch", h_feedEmpty: "No reclaims yet. Be the first!",
   h_feedErr: "History unavailable right now.", h_haveCode: "Got a referral code?",
   fx_arrived: "landed in your wallet", fx_close: "Tap to close",
   e_cancel: "You cancelled in your wallet.", e_rentTo: "One of the receiving wallets is empty: it needs at least 0.001 SOL.",
@@ -806,8 +820,11 @@ en: {
   p_sub: "Your wallet status and your RentBack history.", p_locked: "Connect your wallet to see your profile.",
   p_photo: "Change photo", p_photoReset: "Default photo", p_editName: "Edit nickname", p_switch: "Switch wallet", p_namePh: "Your nickname", p_save: "OK",
   p_acc: "Token accounts", p_empty: "Accounts to close", p_reclaim: "Reclaimable (net)", p_hist: "Your RentBack history", p_ops: "Operations", p_total: "SOL reclaimed", p_rank: "Rank",
-  p_note: "History is read straight from the blockchain, based on the service's recent operations.", p_disconnect: "Disconnect",
-  lb_sub: "The wallets that reclaimed the most SOL, based on the service's last 100 operations.",
+  p_note: "Your history is read from the blockchain, back to your very first operation.", p_disconnect: "Disconnect",
+  lb_sub: "Every wallet that has used RentBack since launch. Each operation is recorded forever on the Solana blockchain: the leaderboard never resets.",
+  lb_sync: "Reading the full history from the blockchain… {n} operations so far.",
+  lb_since: "Full history: {n} operations since {date}.",
+  lb_export: "Download the data",
   lb_total: "SOL reclaimed", lb_users: "Wallets", lb_ops: "Operations", lb_thWallet: "Wallet",
   lb_me: "You're <b>#{rank}</b> with <b class='ok'>{amt}</b> reclaimed in {n} operation{s}.",
   lb_meNone: "You're not on the board yet. Run your first reclaim!",
@@ -929,7 +946,7 @@ function setMsg(el, text, cls = "muted") { el.className = cls; el.textContent = 
 /* ---------- État ---------- */
 let owner = null, accounts = [], plan = [], dustList = [], rewards = { list: [], A: null };
 let sending = false, scanKey = "", curView = "recuperer", curIv = "1m";
-let regCache = null, regPromise = null, lbCache = null;
+let regCache = null, lbCache = null;
 let referrer = store.get("rb-ref");
 const linkRef = (new URLSearchParams(location.search).get("ref") || "").trim();
 
@@ -1207,8 +1224,9 @@ const PUMP_AMM = pk("pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA");
 const feeWallet = pk(CONFIG.FEE_WALLET);
 const enc = (s) => new TextEncoder().encode(s);
 const pda = (seeds, prog) => PublicKey.findProgramAddressSync(seeds, prog)[0];
-// Registre des codes de parrainage : adresse dérivée que personne ne contrôle, propre à ce site
-const REF_REGISTRY = HAS_WEB3 ? pda([enc("rentback-ref"), feeWallet.toBytes()], MEMO_PROGRAM) : null;
+// Registre des codes de parrainage : adresse dérivée que personne ne contrôle, propre à ce site.
+// Elle dépend de REF_REGISTRY_WALLET (et pas du wallet de frais actuel) pour que les codes survivent à un changement de wallet.
+const REF_REGISTRY = HAS_WEB3 ? pda([enc("rentback-ref"), pk(REG_WALLET).toBytes()], MEMO_PROGRAM) : null;
 const PRIORITY_MICROLAMPORTS = 20000;
 const RENT_MIN = 890880;
 
@@ -1424,34 +1442,6 @@ function memoCode(tx) {
   }
   return null;
 }
-async function fetchRegistry() {
-  const txs = [];
-  let before = "";
-  for (let page = 0; page < 20; page++) {
-    const res = await fetch("https://api.helius.xyz/v0/addresses/" + REF_REGISTRY.toBase58() + "/transactions?api-key=" + CONFIG.HELIUS_KEY + "&limit=100" + (before ? "&before=" + before : ""));
-    if (!res.ok) throw new Error("HTTP " + res.status);
-    const batch = await res.json();
-    txs.push(...batch);
-    if (batch.length < 100) break;
-    before = batch[batch.length - 1].signature;
-  }
-  const codes = {}, byWallet = {};
-  for (const tx of txs.reverse()) { // du plus ancien au plus récent : le premier qui réserve un code le garde
-    if (tx.transactionError) continue;
-    const code = memoCode(tx);
-    if (!code || codes[code]) continue;
-    codes[code] = tx.feePayer;
-    byWallet[tx.feePayer] = code;
-  }
-  regCache = { codes, byWallet, t: Date.now() };
-  return regCache;
-}
-function loadRegistry(force = false) {
-  if (!force && regCache && Date.now() - regCache.t < 60000) return Promise.resolve(regCache);
-  if (!force && regPromise) return regPromise;
-  regPromise = fetchRegistry().finally(() => (regPromise = null));
-  return regPromise;
-}
 const isAddress = (s) => { if (!HAS_WEB3 || s.length < 32) return false; try { new PublicKey(s); return true; } catch (e) { return false; } };
 async function resolveRef(input) {
   const s = input.trim();
@@ -1464,15 +1454,15 @@ async function captureRefFromLink() {
   if (!linkRef || store.get("rb-ref") || !connection) return;
   try {
     const addr = await resolveRef(linkRef);
-    if (addr && addr !== CONFIG.FEE_WALLET && addr !== owner?.toBase58()) { store.set("rb-ref", addr); referrer = addr; renderRefBanner(); renderUseCode(); }
+    if (addr && !isFeeWallet(addr) && addr !== owner?.toBase58()) { store.set("rb-ref", addr); referrer = addr; renderRefBanner(); renderUseCode(); }
   } catch (e) {}
 }
 function activeReferrer() {
-  if (!referrer || !owner || referrer === owner.toBase58() || referrer === CONFIG.FEE_WALLET) return null;
+  if (!referrer || !owner || referrer === owner.toBase58() || isFeeWallet(referrer)) return null;
   try { return new PublicKey(referrer); } catch (e) { return null; }
 }
 function renderRefBanner() {
-  const show = referrer && referrer !== CONFIG.FEE_WALLET && referrer !== owner?.toBase58();
+  const show = referrer && !isFeeWallet(referrer) && referrer !== owner?.toBase58();
   $("refBanner").classList.toggle("hidden", !show);
   if (show) { $("refName").textContent = nickname(referrer); $("refAvatar").src = avatarFor(referrer); }
 }
@@ -1485,7 +1475,7 @@ $("useCodeBtn").onclick = async () => {
     const addr = await resolveRef(v);
     if (!addr) return setMsg(msg, t("ref_useNotFound"), "error");
     if (addr === owner?.toBase58()) return setMsg(msg, t("ref_useSelf"), "error");
-    if (addr === CONFIG.FEE_WALLET) return setMsg(msg, t("ref_useInvalid"), "error");
+    if (isFeeWallet(addr)) return setMsg(msg, t("ref_useInvalid"), "error");
     store.set("rb-ref", addr); referrer = addr;
     renderRefBanner(); renderUseCode();
     $("useCodeInput").value = "";
@@ -1838,71 +1828,294 @@ $("closeBtn").onclick = async () => {
   } catch (e) { console.error("[RentBack]", e); stop(explainError(e)); }
 };
 
-/* ---------- Données du service (lues sur la blockchain via Helius) ---------- */
-async function loadServiceData() {
-  if (lbCache) return lbCache;
-  const res = await fetch("https://api.helius.xyz/v0/addresses/" + CONFIG.FEE_WALLET + "/transactions?api-key=" + CONFIG.HELIUS_KEY + "&limit=100");
-  if (!res.ok) throw new Error("HTTP " + res.status);
-  const txs = await res.json(), tokenPrograms = [TOKEN_PROGRAM, TOKEN_2022_PROGRAM, PUMP, PUMP_AMM].map((p) => p.toBase58()), users = {}, recent = [];
-  let ops = 0;
-  for (const tx of txs) {
-    if (tx.transactionError || !(tx.instructions || []).some((i) => tokenPrograms.includes(i.programId))) continue;
-    const nt = tx.nativeTransfers || [];
-    const pay = nt.find((x) => x.toUserAccount === CONFIG.FEE_WALLET && x.fromUserAccount !== CONFIG.FEE_WALLET);
-    if (!pay) continue;
-    const user = pay.fromUserAccount;
-    const toRef = nt.filter((x) => x.fromUserAccount === user && x.toUserAccount !== CONFIG.FEE_WALLET && x.toUserAccount !== user && x.amount <= pay.amount).reduce((m, x) => Math.max(m, x.amount), 0);
-    const fee = pay.amount + toRef;
-    const change = (tx.accountData || []).find((d) => d.account === user)?.nativeBalanceChange; // ce que l'utilisateur a vraiment reçu
-    const net = change != null ? change + (tx.feePayer === user ? tx.fee || 0 : 0) : Math.round(fee * (100 / CONFIG.FEE_PERCENT - 1));
-    const u = (users[user] ||= { addr: user, ops: 0, reclaimed: 0 });
-    u.ops += 1; u.reclaimed += net + fee; ops += 1;
-    recent.push({ addr: user, net, ts: tx.timestamp, sig: tx.signature });
+/* ---------- Historique permanent du service (blockchain + copie dans le navigateur) ---------- */
+// Chaque récupération est une transaction vers un wallet de frais, chaque code de parrainage une transaction
+// vers le registre : la blockchain les garde pour toujours. Le site relit tout depuis la toute première opération,
+// sur le wallet de frais actuel et les anciens, garde le résultat dans le navigateur, puis ne lit que la suite.
+const LEDGER_KEY = "rb-ledger-v2";
+const ATA_RENT = 2039280; // création du compte WSOL temporaire des récompenses PumpSwap : pas un paiement de parrainage
+const OP_PROGRAMS = HAS_WEB3 ? [TOKEN_PROGRAM, TOKEN_2022_PROGRAM, PUMP, PUMP_AMM].map((p) => p.toBase58()) : [];
+let ledger = null, ledgerReady = null, ledgerHeadAt = 0, headTask = null, backfillTask = null, regTask = null, regSyncedAt = 0, viewT = null;
+
+const emptySource = () => ({ newest: null, oldest: null, complete: false });
+const emptyReg = () => ({ newest: null, oldest: null, complete: false, list: [] });
+const emptyLedger = () => ({ v: 2, regWallet: REG_WALLET, sources: {}, ops: 0, total: 0, first: 0, users: {}, refs: {}, recent: [], reg: emptyReg() });
+const validLedger = (x) => !!x && x.v === 2 && x.regWallet === REG_WALLET && !!x.sources && Object.keys(x.sources).every((w) => isFeeWallet(w))
+  && typeof x.ops === "number" && !!x.users && !!x.refs && Array.isArray(x.recent);
+const doneCount = (x) => FEE_WALLETS.filter((w) => x?.sources?.[w]?.complete).length;
+const ledgerComplete = (x) => doneCount(x) === FEE_WALLETS.length;
+const ledgerStarted = (x) => FEE_WALLETS.some((w) => x.sources[w].newest || x.sources[w].complete);
+const saveLedger = () => ledger && store.set(LEDGER_KEY, JSON.stringify(ledger));
+
+async function initLedger() {
+  let L = null;
+  try { L = JSON.parse(store.get(LEDGER_KEY) || "null"); } catch (e) {}
+  if (!validLedger(L)) L = null;
+  if (!ledgerComplete(L) && CONFIG.LEDGER_URL && location.protocol !== "file:") {
+    // Copie publiée à côté du site : un nouveau visiteur n'a pas besoin de tout relire
+    try {
+      const r = await fetch(CONFIG.LEDGER_URL, { cache: "no-cache" }), snap = r.ok ? await r.json() : null;
+      if (validLedger(snap) && (doneCount(snap) > doneCount(L) || (doneCount(snap) === doneCount(L) && snap.ops > (L?.ops || 0)))) L = snap;
+    } catch (e) {}
   }
-  const ranked = Object.values(users).sort((a, b) => b.reclaimed - a.reclaimed);
-  lbCache = { ranked, ops, recent, total: ranked.reduce((s, u) => s + u.reclaimed, 0) };
-  $("tkTotal").textContent = fmt(lbCache.total, 3); $("tkUsers").textContent = ranked.length;
+  L ||= emptyLedger();
+  L.reg ||= emptyReg();
+  for (const w of FEE_WALLETS) L.sources[w] ||= emptySource();
+  return L;
+}
+function getLedger() {
+  return (ledgerReady ||= initLedger().then((L) => {
+    ledger = L;
+    if (L.reg.list.length) deriveRegistry(L.reg);
+    if (L.ops) buildView();
+    return L;
+  }));
+}
+
+// Lecture de l'historique d'une adresse via Helius, 100 transactions par page
+async function heliusPage(address, before, until) {
+  const url = "https://api.helius.xyz/v0/addresses/" + address + "/transactions?api-key=" + CONFIG.HELIUS_KEY + "&limit=100" + (before ? "&before=" + before : "") + (until ? "&until=" + until : "");
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(url);
+    if (res.ok) return { txs: await res.json() };
+    if ((res.status === 429 || res.status >= 500) && attempt < 4) { await sleep(1500 * (attempt + 1)); continue; }
+    const m = /before[\s\S]*?([1-9A-HJ-NP-Za-km-z]{80,90})/.exec(await res.text().catch(() => ""));
+    if (m && m[1] !== before) return { txs: [], skip: m[1] }; // « rien dans cette plage, reprenez avant … »
+    throw new Error("HTTP " + res.status);
+  }
+}
+// Du plus récent au plus ancien. onPage peut renvoyer false pour s'arrêter. Renvoie true quand c'est fini.
+async function walkHistory(address, { before = null, until = null, maxPages = Infinity, onPage }) {
+  for (let pages = 0; pages < maxPages; ) {
+    const { txs, skip } = await heliusPage(address, before, until);
+    if (skip) { before = skip; continue; }
+    if (!Array.isArray(txs) || !txs.length) return true;
+    pages++;
+    if ((await onPage(txs)) === false) return true;
+    before = txs[txs.length - 1].signature;
+    await sleep(250);
+  }
+  return false;
+}
+
+// Une transaction d'un wallet de frais → une opération RentBack (ou rien)
+function parseOp(tx, feeAddr) {
+  if (tx.transactionError || !(tx.instructions || []).some((i) => OP_PROGRAMS.includes(i.programId))) return null;
+  const nt = tx.nativeTransfers || [];
+  const pay = nt.find((x) => x.toUserAccount === feeAddr && !isFeeWallet(x.fromUserAccount));
+  if (!pay) return null;
+  const user = pay.fromUserAccount;
+  const cands = nt.filter((x) => x.fromUserAccount === user && !isFeeWallet(x.toUserAccount) && x.toUserAccount !== user && x.amount <= pay.amount);
+  const refT = cands.find((x) => Math.abs(x.amount - (x.amount + pay.amount) * CONFIG.REFERRAL_SHARE / 100) < 1)
+    || cands.filter((x) => x.amount !== ATA_RENT).sort((a, b) => b.amount - a.amount)[0];
+  const toRef = refT ? refT.amount : 0, fee = pay.amount + toRef;
+  const change = (tx.accountData || []).find((d) => d.account === user)?.nativeBalanceChange; // ce que l'utilisateur a vraiment reçu
+  const net = change != null ? change + (tx.feePayer === user ? tx.fee || 0 : 0) : Math.round(fee * (100 / CONFIG.FEE_PERCENT - 1));
+  return { user, fee, net, ref: refT?.toUserAccount || null, toRef, ts: tx.timestamp || 0, sig: tx.signature };
+}
+function applyOp(L, op) {
+  const u = (L.users[op.user] ||= [0, 0, 0]); // [opérations, SOL récupérés, dernière activité]
+  u[0] += 1; u[1] += op.net + op.fee; u[2] = Math.max(u[2], op.ts);
+  L.ops += 1; L.total += op.net + op.fee;
+  if (op.ts && (!L.first || op.ts < L.first)) L.first = op.ts;
+  const add = (list, item, max) => { list.push(item); list.sort((a, b) => b[2] - a[2]); if (list.length > max) list.length = max; }; // du plus récent au plus ancien
+  add(L.recent, [op.user, op.net, op.ts, op.sig], 30);
+  if (op.ref && op.toRef > 0) {
+    const r = (L.refs[op.ref] ||= { e: 0, n: 0, f: {}, r: [] }); // gagné, opérations, filleuls, derniers gains
+    r.e += op.toRef; r.n += 1; r.f[op.user] = 1;
+    add(r.r, [op.user, op.toRef, op.ts, op.sig], 10);
+  }
+}
+function applyTxs(L, txs, feeAddr) { for (const tx of txs) { const op = parseOp(tx, feeAddr); if (op) applyOp(L, op); } }
+
+// Nouvelles opérations depuis la dernière lecture, pour un wallet de frais
+async function syncSourceHead(L, w) {
+  const S = L.sources[w];
+  if (!S.newest) { // première lecture : la page la plus récente tout de suite, le reste suit en arrière-plan
+    let first = [];
+    const done = await walkHistory(w, { maxPages: 1, onPage: (txs) => { first = txs; } });
+    if (first.length) { applyTxs(L, first, w); S.newest = first[0].signature; S.oldest = first[first.length - 1].signature; S.complete = false; }
+    else if (done) S.complete = true;
+  } else {
+    const fresh = [];
+    await walkHistory(w, { until: S.newest, onPage: (txs) => {
+      const k = txs.findIndex((x) => x.signature === S.newest); // garde-fou : jamais deux fois la même opération
+      fresh.push(...(k < 0 ? txs : txs.slice(0, k)));
+      if (k >= 0) return false;
+    }});
+    if (fresh.length) { applyTxs(L, fresh, w); S.newest = fresh[0].signature; }
+  }
+}
+async function syncHead(L) {
+  let err = null;
+  for (const w of FEE_WALLETS) { try { await syncSourceHead(L, w); } catch (e) { err = e; } }
+  saveLedger(); buildView();
+  if (err) throw err;
+  ledgerHeadAt = Date.now();
+}
+// Anciennes opérations, jusqu'à la toute première (reprend où elle s'était arrêtée)
+function runBackfill() {
+  const L = ledger;
+  if (backfillTask || !L) return;
+  const todo = FEE_WALLETS.filter((w) => !L.sources[w].complete && L.sources[w].oldest);
+  if (!todo.length) return;
+  backfillTask = (async () => {
+    for (const w of todo) {
+      const S = L.sources[w];
+      const done = await walkHistory(w, { before: S.oldest, onPage: (txs) => {
+        applyTxs(L, txs, w); S.oldest = txs[txs.length - 1].signature;
+        saveLedger(); ledgerChanged();
+      }});
+      if (done) { S.complete = true; saveLedger(); ledgerChanged(); }
+    }
+  })().catch((e) => console.warn("[RentBack] historique (reprise plus tard)", e))
+    .finally(() => (backfillTask = null));
+}
+async function loadServiceData(force = false) {
+  const L = await getLedger();
+  if (force || !lbCache || Date.now() - ledgerHeadAt > 30000) {
+    const task = (headTask ||= syncHead(L).finally(() => (headTask = null)));
+    if (ledgerStarted(L) && !force) task.then(ledgerChanged, (e) => console.warn("[RentBack] historique", e)); // le cache s'affiche tout de suite
+    else await task.catch((e) => { if (!ledgerStarted(L)) throw e; console.warn("[RentBack] historique", e); });
+  }
+  runBackfill();
+  return lbCache || buildView();
+}
+function buildView() {
+  const L = ledger;
+  const ranked = Object.entries(L.users).map(([addr, u]) => ({ addr, ops: u[0], reclaimed: u[1], last: u[2] })).sort((a, b) => b.reclaimed - a.reclaimed);
+  lbCache = { ranked, ops: L.ops, total: L.total, first: L.first, complete: ledgerComplete(L), refs: L.refs,
+    recent: L.recent.map(([addr, net, ts, sig]) => ({ addr, net, ts, sig })) };
+  $("tkTotal").textContent = fmt(L.total, 3); $("tkUsers").textContent = ranked.length.toLocaleString(lang);
   return lbCache;
 }
+function ledgerChanged() { // met à jour l'écran pendant que l'historique se charge
+  if (viewT) return;
+  viewT = setTimeout(() => {
+    viewT = null;
+    const d = buildView();
+    if (curView === "recuperer") renderRecentFeed(d);
+    if (curView === "classement") drawLeaderboard(d);
+    if (curView === "profil") renderProfileHistory(d);
+    if (curView === "parrainage") renderRefStats(d);
+  }, 700);
+}
+
+/* ---------- Registre des codes de parrainage (complet, premier arrivé premier servi) ---------- */
+function regEntries(txs) { // renvoyées du plus ancien au plus récent
+  const out = [];
+  for (const tx of txs) { if (tx.transactionError) continue; const c = memoCode(tx); if (c) out.push([c, tx.feePayer]); }
+  return out.reverse();
+}
+function deriveRegistry(R) {
+  const codes = {}, byWallet = {};
+  for (const [c, w] of R.list) { if (codes[c]) continue; codes[c] = w; byWallet[w] = c; }
+  return (regCache = { codes, byWallet, t: Date.now() });
+}
+async function syncRegistry() {
+  const L = await getLedger(), R = L.reg, addr = REF_REGISTRY.toBase58();
+  if (R.newest) {
+    const fresh = [];
+    await walkHistory(addr, { until: R.newest, onPage: (txs) => {
+      const k = txs.findIndex((x) => x.signature === R.newest);
+      fresh.push(...(k < 0 ? txs : txs.slice(0, k)));
+      if (k >= 0) return false;
+    }});
+    if (fresh.length) { R.list.push(...regEntries(fresh)); R.newest = fresh[0].signature; }
+  }
+  if (!R.complete || !R.newest) {
+    R.complete = await walkHistory(addr, { before: R.oldest, onPage: (txs) => {
+      R.list.unshift(...regEntries(txs));
+      R.newest ||= txs[0].signature; R.oldest = txs[txs.length - 1].signature;
+      saveLedger();
+    }});
+  }
+  saveLedger(); regSyncedAt = Date.now();
+  return deriveRegistry(R);
+}
+async function loadRegistry(force = false) {
+  if (!force && regCache && Date.now() - regSyncedAt < 60000) return regCache;
+  regTask ||= syncRegistry().finally(() => (regTask = null));
+  return regTask;
+}
+
+/* ---------- Affichage de l'historique ---------- */
 const sinceTs = (ts) => ago(Date.now() / 1000 - ts);
-async function loadRecentFeed() {
+function renderRecentFeed(d) {
   const ul = $("recentFeed");
+  $("statLine").textContent = d.ranked.length ? t("h_stat", { amt: fmt(d.total, 3), n: d.ranked.length.toLocaleString(lang), s: plural(d.ranked.length) }) : "";
+  if (!d.recent.length) { if (d.complete) ul.innerHTML = '<li class="muted">' + t("h_feedEmpty") + "</li>"; return; }
+  ul.innerHTML = d.recent.slice(0, 6).map((r) =>
+    '<li><img class="avatar" width="32" height="32" alt="" src="' + avatarFor(r.addr) + '"><div><b>' + nickname(r.addr) + '</b><div class="when"><span>' + short(r.addr) + "</span><span>" + sinceTs(r.ts) +
+    '</span></div></div><a class="amt-s" href="https://solscan.io/tx/' + r.sig + '" target="_blank" rel="noopener">+' + fmt(r.net, 4) + "</a></li>").join("");
+}
+async function loadRecentFeed() {
   try {
-    const d = await loadServiceData();
-    try { await loadRegistry(); } catch (e) {}
-    $("statLine").textContent = d.ranked.length ? t("h_stat", { amt: fmt(d.total, 3), n: d.ranked.length, s: plural(d.ranked.length) }) : "";
-    if (!d.recent.length) { ul.innerHTML = '<li class="muted">' + t("h_feedEmpty") + "</li>"; return; }
-    ul.innerHTML = d.recent.slice(0, 6).map((r) =>
-      '<li><img class="avatar" width="32" height="32" alt="" src="' + avatarFor(r.addr) + '"><div><b>' + nickname(r.addr) + '</b><div class="when"><span>' + short(r.addr) + "</span><span>" + sinceTs(r.ts) +
-      '</span></div></div><a class="amt-s" href="https://solscan.io/tx/' + r.sig + '" target="_blank" rel="noopener">+' + fmt(r.net, 4) + "</a></li>").join("");
-  } catch (e) { ul.innerHTML = '<li class="muted">' + t("h_feedErr") + "</li>"; $("tkTotal").textContent = $("tkUsers").textContent = "—"; }
+    renderRecentFeed(await loadServiceData());
+    loadRegistry().then(() => lbCache && renderRecentFeed(lbCache)).catch(() => {});
+  } catch (e) { $("recentFeed").innerHTML = '<li class="muted">' + t("h_feedErr") + "</li>"; $("tkTotal").textContent = $("tkUsers").textContent = "—"; }
+}
+function drawLeaderboard(d) {
+  const N = (n) => n.toLocaleString(lang);
+  $("gTotal").textContent = fmt(d.total, 3); $("gTotalUsd").textContent = usd(d.total);
+  $("gUsers").textContent = N(d.ranked.length); $("gOps").textContent = N(d.ops);
+  const date = d.first ? new Date(d.first * 1000).toLocaleDateString(lang, { day: "numeric", month: "long", year: "numeric" }) : "—";
+  $("lbSync").textContent = d.complete ? (d.ops ? t("lb_since", { n: N(d.ops), date }) : "") : t("lb_sync", { n: N(d.ops) });
+  const me = owner?.toBase58(), i = me ? d.ranked.findIndex((u) => u.addr === me) : -1;
+  $("meRank").classList.toggle("hidden", !me);
+  if (me) $("meRank").innerHTML = i < 0 ? '<span class="muted">' + t("lb_meNone") + "</span>"
+    : t("lb_me", { rank: i + 1, amt: fmt(d.ranked[i].reclaimed, 4), n: d.ranked[i].ops, s: plural(d.ranked[i].ops) });
+  const medals = [["lb_gold", "#ffd166"], ["lb_silver", "#cfd8e3"], ["lb_bronze", "#e09f6a"]];
+  $("podium").innerHTML = d.ranked.slice(0, 3).map((u, k) =>
+    '<div class="p"><img class="avatar" width="56" height="56" alt="" src="' + avatarFor(u.addr) + '"><div class="medal" style="color:' + medals[k][1] + '">' + t(medals[k][0]) +
+    "</div><b>" + nickname(u.addr) + '</b><div class="muted">' + fmt(u.reclaimed, 3) + "</div></div>").join("");
+  if (!d.ranked.length) {
+    $("lbBody").innerHTML = d.complete ? '<tr><td colspan="4" class="muted">' + t("lb_empty") + "</td></tr>" : '<tr><td colspan="4"><span class="sk" style="width:100%"></span></td></tr>';
+    return;
+  }
+  $("lbBody").innerHTML = d.ranked.slice(0, 100).map((u, k) =>
+    "<tr><td>" + (k + 1) + '</td><td><div class="who-cell"><img class="avatar" width="28" height="28" alt="" src="' + avatarFor(u.addr) + '"><a href="https://solscan.io/account/' + u.addr +
+    '" target="_blank" rel="noopener">' + nickname(u.addr) + '</a></div></td><td class="num">' + u.ops + '</td><td class="num">' + fmt(u.reclaimed, 4) + "</td></tr>").join("");
 }
 async function renderLeaderboard() {
-  const body = $("lbBody");
-  body.innerHTML = '<tr><td colspan="4"><span class="sk" style="width:100%"></span></td></tr>';
+  if (lbCache) drawLeaderboard(lbCache); else $("lbBody").innerHTML = '<tr><td colspan="4"><span class="sk" style="width:100%"></span></td></tr>';
   try {
-    const d = await loadServiceData();
-    try { await loadRegistry(); } catch (e) {}
-    $("gTotal").textContent = fmt(d.total, 3); $("gTotalUsd").textContent = usd(d.total);
-    $("gUsers").textContent = d.ranked.length; $("gOps").textContent = d.ops;
-    const me = owner?.toBase58(), i = d.ranked.findIndex((u) => u.addr === me);
-    $("meRank").classList.toggle("hidden", !me);
-    if (me) $("meRank").innerHTML = i < 0 ? '<span class="muted">' + t("lb_meNone") + "</span>"
-      : t("lb_me", { rank: i + 1, amt: fmt(d.ranked[i].reclaimed, 4), n: d.ranked[i].ops, s: plural(d.ranked[i].ops) });
-    const medals = [["lb_gold", "#ffd166"], ["lb_silver", "#cfd8e3"], ["lb_bronze", "#e09f6a"]];
-    $("podium").innerHTML = d.ranked.slice(0, 3).map((u, k) =>
-      '<div class="p"><img class="avatar" width="56" height="56" alt="" src="' + avatarFor(u.addr) + '"><div class="medal" style="color:' + medals[k][1] + '">' + t(medals[k][0]) +
-      "</div><b>" + nickname(u.addr) + '</b><div class="muted">' + fmt(u.reclaimed, 3) + "</div></div>").join("");
-    if (!d.ranked.length) { body.innerHTML = '<tr><td colspan="4" class="muted">' + t("lb_empty") + "</td></tr>"; return; }
-    body.innerHTML = d.ranked.slice(0, 50).map((u, k) =>
-      "<tr><td>" + (k + 1) + '</td><td><div class="who-cell"><img class="avatar" width="28" height="28" alt="" src="' + avatarFor(u.addr) + '"><a href="https://solscan.io/account/' + u.addr +
-      '" target="_blank" rel="noopener">' + nickname(u.addr) + '</a></div></td><td class="num">' + u.ops + '</td><td class="num">' + fmt(u.reclaimed, 4) + "</td></tr>").join("");
+    drawLeaderboard(await loadServiceData());
+    loadRegistry().then(() => lbCache && drawLeaderboard(lbCache)).catch(() => {});
   } catch (e) {
     ["gTotal", "gUsers", "gOps"].forEach((id) => ($(id).textContent = "—"));
-    body.innerHTML = '<tr><td colspan="4" class="muted">' + t("lb_err") + "</td></tr>";
+    $("lbSync").textContent = "";
+    $("lbBody").innerHTML = '<tr><td colspan="4" class="muted">' + t("lb_err") + "</td></tr>";
   }
 }
-$("lbRefresh").onclick = () => { lbCache = null; renderLeaderboard(); };
+function renderProfileHistory(d) {
+  if (!owner) return;
+  const i = d.ranked.findIndex((u) => u.addr === owner.toBase58()), me = d.ranked[i];
+  $("pOps").textContent = me ? me.ops : 0; $("pTotal").textContent = me ? fmt(me.reclaimed, 4) : "0 SOL"; $("pRank").textContent = me ? "#" + (i + 1) : "—";
+}
+function renderRefStats(d) {
+  if (!owner) return;
+  const r = d.refs[owner.toBase58()], earned = r ? r.e : 0;
+  $("rUsers").textContent = r ? Object.keys(r.f).length : 0; $("rOps").textContent = r ? r.n : 0;
+  $("rEarned").textContent = fmt(earned, 6); $("rEarnedUsd").textContent = usd(earned);
+  $("refFeed").innerHTML = r && r.r.length ? r.r.map(([addr, amount, ts, sig]) =>
+    '<li><img class="avatar" width="32" height="32" alt="" src="' + avatarFor(addr) + '"><div><b>' + nickname(addr) + '</b><div class="when"><span>' + sinceTs(ts) +
+    '</span></div></div><a class="amt-s" href="https://solscan.io/tx/' + sig + '" target="_blank" rel="noopener">+' + fmt(amount, 6) + "</a></li>").join("")
+    : '<li class="muted">' + t("ref_feedEmpty") + "</li>";
+}
+$("lbRefresh").onclick = async () => {
+  $("lbRefresh").disabled = true;
+  try { drawLeaderboard(await loadServiceData(true)); } catch (e) {}
+  $("lbRefresh").disabled = false;
+};
+$("lbExport").onclick = async () => {
+  const L = await getLedger(), a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(L)], { type: "application/json" }));
+  a.download = "ledger.json"; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+};
+// Les nouvelles opérations arrivent toutes seules tant que la page est ouverte
+if (connection) setInterval(() => { if (ledger && document.visibilityState === "visible") loadServiceData(true).then(ledgerChanged).catch(() => {}); }, 45000);
 
 /* ---------- Parrainage : gains et simulateur ---------- */
 async function loadReferral() {
@@ -1910,28 +2123,9 @@ async function loadReferral() {
   if (!owner || !connection) { $("refLocked").classList.remove("hidden"); $("refBody").classList.add("hidden"); return; }
   $("refLocked").classList.add("hidden"); $("refBody").classList.remove("hidden");
   renderMyCode();
-  loadRegistry().then(() => { renderMyCode(); renderUseCode(); }).catch(() => {});
-  const me = owner.toBase58();
-  try {
-    const res = await fetch("https://api.helius.xyz/v0/addresses/" + me + "/transactions?api-key=" + CONFIG.HELIUS_KEY + "&limit=100");
-    if (!res.ok) throw new Error("HTTP " + res.status);
-    const txs = await res.json(), tokenPrograms = [TOKEN_PROGRAM, TOKEN_2022_PROGRAM, PUMP, PUMP_AMM].map((p) => p.toBase58()), fil = {}, items = [];
-    let earned = 0;
-    for (const tx of txs) {
-      if (tx.transactionError || !(tx.instructions || []).some((i) => tokenPrograms.includes(i.programId))) continue;
-      const nt = tx.nativeTransfers || [];
-      const toMe = nt.find((x) => x.toUserAccount === me && x.fromUserAccount !== me);
-      if (!toMe || !nt.some((x) => x.toUserAccount === CONFIG.FEE_WALLET && x.fromUserAccount === toMe.fromUserAccount)) continue;
-      earned += toMe.amount; fil[toMe.fromUserAccount] = 1;
-      items.push({ addr: toMe.fromUserAccount, amount: toMe.amount, ts: tx.timestamp, sig: tx.signature });
-    }
-    $("rUsers").textContent = Object.keys(fil).length; $("rOps").textContent = items.length;
-    $("rEarned").textContent = fmt(earned, 6); $("rEarnedUsd").textContent = usd(earned);
-    $("refFeed").innerHTML = items.length ? items.slice(0, 10).map((r) =>
-      '<li><img class="avatar" width="32" height="32" alt="" src="' + avatarFor(r.addr) + '"><div><b>' + nickname(r.addr) + '</b><div class="when"><span>' + sinceTs(r.ts) +
-      '</span></div></div><a class="amt-s" href="https://solscan.io/tx/' + r.sig + '" target="_blank" rel="noopener">+' + fmt(r.amount, 6) + "</a></li>").join("")
-      : '<li class="muted">' + t("ref_feedEmpty") + "</li>";
-  } catch (e) {
+  loadRegistry().then(() => { renderMyCode(); renderUseCode(); if (lbCache) renderRefStats(lbCache); }).catch(() => {});
+  try { renderRefStats(await loadServiceData()); }
+  catch (e) {
     ["rUsers", "rOps", "rEarned"].forEach((id) => ($(id).textContent = "—"));
     $("refFeed").innerHTML = '<li class="muted">' + t("ref_feedErr") + "</li>";
   }
@@ -1953,10 +2147,8 @@ async function loadProfile() {
     $("pAcc").textContent = f.totalAccounts; $("pEmpty").textContent = f.closable.length;
     $("pReclaim").textContent = fmt(net, 4); $("pReclaimUsd").textContent = usd(net);
   } catch (e) { ["pAcc", "pEmpty", "pReclaim"].forEach((id) => ($(id).textContent = "—")); }
-  try {
-    const d = await loadServiceData(), i = d.ranked.findIndex((u) => u.addr === owner.toBase58()), me = d.ranked[i];
-    $("pOps").textContent = me ? me.ops : 0; $("pTotal").textContent = me ? fmt(me.reclaimed, 4) : "0 SOL"; $("pRank").textContent = me ? "#" + (i + 1) : "—";
-  } catch (e) { ["pOps", "pTotal", "pRank"].forEach((id) => ($(id).textContent = "—")); }
+  try { renderProfileHistory(await loadServiceData()); }
+  catch (e) { ["pOps", "pTotal", "pRank"].forEach((id) => ($(id).textContent = "—")); }
 }
 $("avatarPick").onclick = () => $("avatarFile").click();
 $("avatarFile").onchange = () => {
