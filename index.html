@@ -390,7 +390,7 @@
       <div class="feature"><svg class="i"><use href="#ic-coins"/></svg><b data-i="f1t"></b><span data-i="f1d"></span></div>
       <div class="feature"><svg class="i"><use href="#ic-bolt"/></svg><b data-i="f2t"></b><span data-i="f2d"></span></div>
       <div class="feature"><svg class="i"><use href="#ic-shield"/></svg><b data-i="f3t"></b><span data-i="f3d"></span></div>
-      <div class="feature"><svg class="i"><use href="#ic-gift"/></svg><b data-i="f4t"></b><span data-i="f4d"></span></div>
+      <div class="feature"><svg class="i"><use href="#ic-info"/></svg><b data-i="f4t"></b><span data-i="f4d"></span></div>
     </div>
 
     <h2 data-i="h_recent"></h2>
@@ -592,6 +592,7 @@ const CONFIG = {
   BATCH_SIZE: 20,       // comptes vides fermés par transaction
   HEAVY_BATCH_SIZE: 8,  // lots plus petits quand il faut aussi brûler ou récolter
   DUST_MAX_USD: 0.10,   // en dessous, un reste de token est proposé au brûlage
+  PUMP_REWARDS: false,  // récompenses pump.fun non réclamées (true pour les réactiver)
 };
 CONFIG.RPC_URL = "https://mainnet.helius-rpc.com/?api-key=" + CONFIG.HELIUS_KEY;
 
@@ -609,7 +610,7 @@ fr: {
   ago_now: "maintenant", ago_s: "il y a {n} s", ago_m: "il y a {n} min", ago_h: "il y a {n} h", ago_d: "il y a {n} j",
   file_warn: "Vous avez ouvert le site depuis un fichier sur votre ordinateur. Phantom ne s'y connecte pas : ouvrez le site en ligne, ou via un petit serveur local (<code>python -m http.server</code> puis <code>http://localhost:8000</code>).",
   h_badge: "Seulement {fee} % de frais", h_title: "Récupérez les SOL bloqués dans votre wallet",
-  h_sub: "Chaque compte de token vide garde environ 0,002 SOL. RentBack les ferme, réclame vos récompenses pump.fun et vous rend tout en une seule validation.",
+  h_sub: "Chaque compte de token vide garde environ 0,002 SOL. RentBack les ferme et vous rend tout en une seule validation.",
   h_refBy: "Parrainé par", h_connect: "Connecter Phantom", h_safe: "Rien ne bouge sans votre signature.", v_label: "SOL à récupérer",
   s_count: "Comptes à fermer", s_wsol: "dont SOL emballés (WSOL)", s_wsolNote: "sans frais RentBack", s_rewards: "Récompenses pump.fun",
   s_dust: "Brûler aussi les tokens sans valeur", s_dustCount: "{n} compte{s}, + {amt}", s_noPrice: "aucun prix",
@@ -625,7 +626,7 @@ fr: {
   r_maint: "Service en maintenance : le wallet de frais doit contenir au moins 0,001 SOL. Réessayez plus tard.",
   r_lowSol: "Pas assez de SOL pour payer les frais du réseau. Gardez au moins 0,0001 SOL sur votre wallet.",
   f1t: "Seulement {fee} %", f1d: "Rien à récupérer, rien à payer.", f2t: "Une seule validation", f2d: "Des centaines de comptes, une fenêtre Phantom.",
-  f3t: "Vos tokens intacts", f3d: "Rien n'est brûlé sans votre accord.", f4t: "Récompenses pump.fun", f4d: "Frais créateur et cashback, réclamés automatiquement.",
+  f3t: "Vos tokens intacts", f3d: "Rien n'est brûlé sans votre accord.", f4t: "Pump.fun non inclus", f4d: "Les récompenses pump.fun (frais créateur, cashback) ne sont pas récupérées.",
   h_recent: "Dernières récupérations", h_stat: "{amt} récupérés récemment par {n} wallet{s}", h_feedEmpty: "Aucune récupération pour l'instant. Soyez le premier !",
   h_feedErr: "Historique indisponible pour le moment.", h_haveCode: "Vous avez un code de parrainage ?",
   fx_arrived: "arrivés dans votre wallet", fx_close: "Touchez pour fermer",
@@ -692,16 +693,17 @@ fr: {
   i_steps: "Les étapes", i_faq: "Questions fréquentes",
   i_stepsList: [
     "<strong>Connectez Phantom.</strong> RentBack lit votre wallet, sans rien pouvoir déplacer.",
-    "<strong>Analyse.</strong> Le site repère les comptes vides, le SOL emballé et vos récompenses pump.fun, et teste chaque fermeture avant de vous la proposer.",
+    "<strong>Analyse.</strong> Le site repère les comptes vides et le SOL emballé, et teste chaque fermeture avant de vous la proposer.",
     "<strong>Récapitulatif.</strong> Vous voyez exactement ce que vous allez recevoir.",
     "<strong>Une validation.</strong> Vous signez dans Phantom et les SOL reviennent aussitôt sur votre wallet.",
   ],
   i_faqList: [
     ["Est-ce sûr ?", "Oui. Rien ne se passe sans votre signature, et la blockchain refuse de fermer un compte qui contient encore des tokens. Des tokens ne sont brûlés que si vous cochez l'option et choisissez lesquels."],
     ["Combien vais-je récupérer ?", "Environ 0,002 SOL par compte vide. Certains comptes Token-2022 en contiennent un peu plus, et le SOL emballé (WSOL) vous est rendu en entier. Le montant exact est affiché avant la signature."],
-    ["Combien coûte le service ?", "{fee} % des SOL récupérés (loyer et récompenses), prélevés dans la même transaction, plus les frais du réseau Solana. Rien à récupérer, rien à payer."],
+    ["Combien coûte le service ?", "{fee} % des SOL récupérés, prélevés dans la même transaction, plus les frais du réseau Solana. Rien à récupérer, rien à payer."],
     ["C'est quoi « brûler les tokens sans valeur » ?", "Il reste souvent des miettes de memecoins ou des tokens d'airdrop sans valeur, et tant qu'il en reste, le compte ne peut pas être fermé. Si vous l'acceptez, RentBack détruit ces miettes puis ferme le compte. Seuls les tokens à moins de 0,10 $ sont proposés, jamais les NFT, et c'est vous qui cochez."],
     ["Est-ce que ça touche à mes airdrops ?", "Non. Un compte vide ne contient rien. Si vous recevez à nouveau ce token plus tard, un nouveau compte sera simplement créé."],
+    ["Et mes récompenses pump.fun ?", "RentBack ne les récupère pas. Les frais créateur et le cashback pump.fun restent où ils sont : réclamez-les directement sur pump.fun."],
     ["Pourquoi certains comptes ne sont pas fermés ?", "Un compte dont un autre wallet a l'autorité de fermeture, ou que le programme du token refuse de fermer, ne peut pas l'être par vous. RentBack teste chaque compte et ignore ceux-là, sans bloquer les autres."],
     ["RentBack garde-t-il mes SOL ?", "Jamais. Les SOL reviennent directement de la blockchain vers votre wallet. Les frais partent dans la même transaction, et tout est vérifiable sur Solscan."],
     ["Qui est derrière RentBack ?", "Un projet indépendant, né d'une communauté Discord. D'autres services de ce type existent, avec leurs propres frais : RentBack mise sur la simplicité et la rapidité."],
@@ -729,7 +731,7 @@ en: {
   ago_now: "now", ago_s: "{n}s ago", ago_m: "{n} min ago", ago_h: "{n}h ago", ago_d: "{n}d ago",
   file_warn: "You opened the site from a file on your computer. Phantom can't connect to it: open the site online, or through a small local server (<code>python -m http.server</code> then <code>http://localhost:8000</code>).",
   h_badge: "Only {fee}% fee", h_title: "Reclaim the SOL locked in your wallet",
-  h_sub: "Every empty token account holds about 0.002 SOL. RentBack closes them, claims your pump.fun rewards and sends everything back in a single approval.",
+  h_sub: "Every empty token account holds about 0.002 SOL. RentBack closes them and sends everything back in a single approval.",
   h_refBy: "Referred by", h_connect: "Connect Phantom", h_safe: "Nothing moves without your signature.", v_label: "SOL to reclaim",
   s_count: "Accounts to close", s_wsol: "incl. wrapped SOL (WSOL)", s_wsolNote: "no RentBack fee", s_rewards: "pump.fun rewards",
   s_dust: "Also burn worthless tokens", s_dustCount: "{n} account{s}, + {amt}", s_noPrice: "no price",
@@ -745,7 +747,7 @@ en: {
   r_maint: "Under maintenance: the fee wallet needs at least 0.001 SOL. Try again later.",
   r_lowSol: "Not enough SOL for network fees. Keep at least 0.0001 SOL in your wallet.",
   f1t: "Only {fee}%", f1d: "Nothing to reclaim, nothing to pay.", f2t: "One approval", f2d: "Hundreds of accounts, one Phantom window.",
-  f3t: "Your tokens stay put", f3d: "Nothing is burned unless you choose to.", f4t: "pump.fun rewards", f4d: "Creator fees and cashback, claimed automatically.",
+  f3t: "Your tokens stay put", f3d: "Nothing is burned unless you choose to.", f4t: "pump.fun not included", f4d: "pump.fun rewards (creator fees, cashback) are not claimed.",
   h_recent: "Latest reclaims", h_stat: "{amt} reclaimed recently by {n} wallet{s}", h_feedEmpty: "No reclaims yet. Be the first!",
   h_feedErr: "History unavailable right now.", h_haveCode: "Got a referral code?",
   fx_arrived: "landed in your wallet", fx_close: "Tap to close",
@@ -812,16 +814,17 @@ en: {
   i_steps: "The steps", i_faq: "FAQ",
   i_stepsList: [
     "<strong>Connect Phantom.</strong> RentBack reads your wallet and can't move anything.",
-    "<strong>Scan.</strong> The site finds empty accounts, wrapped SOL and your pump.fun rewards, and tests every close before offering it.",
+    "<strong>Scan.</strong> The site finds empty accounts and wrapped SOL, and tests every close before offering it.",
     "<strong>Summary.</strong> You see exactly what you'll receive.",
     "<strong>One approval.</strong> You sign in Phantom and the SOL comes straight back to your wallet.",
   ],
   i_faqList: [
     ["Is it safe?", "Yes. Nothing happens without your signature, and the blockchain refuses to close an account that still holds tokens. Tokens are only burned if you tick the option and pick which ones."],
     ["How much will I get back?", "About 0.002 SOL per empty account. Some Token-2022 accounts hold a bit more, and wrapped SOL (WSOL) is returned in full. The exact amount is shown before you sign."],
-    ["How much does it cost?", "{fee}% of the SOL reclaimed (rent and rewards), taken in the same transaction, plus Solana network fees. Nothing to reclaim, nothing to pay."],
+    ["How much does it cost?", "{fee}% of the SOL reclaimed, taken in the same transaction, plus Solana network fees. Nothing to reclaim, nothing to pay."],
     ["What does \"burn worthless tokens\" mean?", "Wallets often keep crumbs of memecoins or worthless airdrop tokens, and while any are left the account can't be closed. If you agree, RentBack destroys those crumbs and then closes the account. Only tokens worth under $0.10 are offered, never NFTs, and you choose."],
     ["Does it affect my airdrops?", "No. An empty account holds nothing. If you receive that token again later, a new account is simply created."],
+    ["What about my pump.fun rewards?", "RentBack doesn't claim them. pump.fun creator fees and cashback stay where they are: claim them directly on pump.fun."],
     ["Why aren't some accounts closed?", "An account whose close authority belongs to another wallet, or that the token program refuses to close, can't be closed by you. RentBack tests every account and skips those without blocking the rest."],
     ["Does RentBack hold my SOL?", "Never. The SOL goes straight from the blockchain to your wallet. Fees leave in the same transaction, and everything can be checked on Solscan."],
     ["Who's behind RentBack?", "An independent project that grew out of a Discord community. Other services like this exist with their own fees: RentBack bets on simplicity and speed."],
@@ -1573,7 +1576,7 @@ async function scan() {
   let found, bal = 0;
   try { [found, bal] = await Promise.all([findClosable(owner), connection.getBalance(owner)]); }
   catch (e) { setStatus("st_readErr"); return; }
-  try { rewards = await findPumpRewards(owner); } catch (e) { console.warn("[RentBack] pump.fun", e); rewards = { list: [], A: null }; }
+  try { rewards = CONFIG.PUMP_REWARDS ? await findPumpRewards(owner) : { list: [], A: null }; } catch (e) { console.warn("[RentBack] pump.fun", e); rewards = { list: [], A: null }; }
   let list = found.closable;
   if (rewards.list.some((r) => r.wsol)) list = list.filter((a) => !a.pubkey.equals(rewards.A.userWsol)); // fermé par la transaction des récompenses
   const light = list.filter((a) => !a.withheld), heavy = list.filter((a) => a.withheld), canSim = bal >= 10000;
