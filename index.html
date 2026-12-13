@@ -198,6 +198,27 @@
   .actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
   #jupiter-swap { height: 600px; }
 
+  /* Fenêtre de connexion du wallet */
+  .pbtn.acct { text-transform: none; font: 13px/1 ui-monospace, monospace; padding: 0 10px 0 4px; }
+  .pbtn.acct .avatar { width: 26px; height: 26px; }
+  .modal { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; background: rgba(2,6,14,.72); backdrop-filter: blur(4px); animation: fxIn .15s ease-out; }
+  .modal-card { width: 100%; max-width: 400px; max-height: calc(100vh - 32px); overflow-y: auto; background: var(--deep); border: 2px solid var(--paper); box-shadow: 6px 6px 0 var(--sol); padding: 18px; }
+  .modal-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; font: 16px var(--px); margin-bottom: 10px; }
+  .wlist { display: grid; gap: 8px; margin: 14px 0 4px; }
+  .wopt { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px; background: var(--panel); border: 1px solid var(--line); color: var(--paper); font: 700 15px var(--body); text-align: left; text-decoration: none; cursor: pointer; }
+  .wopt:hover { border-color: var(--sol); background: var(--panel2); }
+  .wlogo { width: 36px; height: 36px; flex-shrink: 0; display: grid; place-items: center; font: 18px var(--px); color: var(--ink); }
+  .wlogo.big { width: 56px; height: 56px; margin: 0 auto 14px; font-size: 26px; }
+  .wname { flex: 1; min-width: 0; }
+  .wname small { display: block; font-weight: 400; font-size: 12px; color: var(--mist); }
+  .wtag { font: 11px var(--px); padding: 3px 7px; border: 1px solid var(--line); color: var(--mist); white-space: nowrap; }
+  .wtag.on { background: var(--mint); border-color: var(--mint); color: var(--ink); }
+  .wwait { text-align: center; padding: 8px 0 4px; }
+  .spin { width: 24px; height: 24px; margin: 0 auto 12px; border: 3px solid var(--line); border-top-color: var(--sol); border-radius: 50%; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .wacct { display: flex; align-items: center; gap: 12px; padding: 12px; background: var(--panel); border: 1px solid var(--line); }
+  .wacct .addr { font-size: 12px; margin: 2px 0; }
+
   /* Animation du coffre */
   #chestFx { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: rgba(2,8,18,.85); backdrop-filter: blur(6px); cursor: pointer; animation: fxIn .25s ease-out; }
   @keyframes fxIn { from { opacity: 0; } }
@@ -268,6 +289,7 @@
     <symbol id="ic-camera" viewBox="0 0 24 24"><path d="M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="4"/></symbol>
     <symbol id="ic-chart" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 5-6"/></symbol>
     <symbol id="ic-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="ic-wallet" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h13v4"/><path d="M3 7v11a2 2 0 0 0 2 2h15V9H5a2 2 0 0 1-2-2z"/><path d="M16 14.5h.01"/></symbol>
   </defs>
 </svg>
 
@@ -325,6 +347,13 @@
   <button class="dtoggle" id="soundBtn"></button>
   <div class="dfoot"><span class="dot"></span><span data-i="foot"></span></div>
 </aside>
+
+<div class="modal hidden" id="walletModal" role="dialog" aria-modal="true" aria-labelledby="wmTitle">
+  <div class="modal-card">
+    <div class="modal-head"><b id="wmTitle"></b><button class="pbtn sq" id="wmClose" aria-label="Fermer"><svg class="i"><use href="#ic-close"/></svg></button></div>
+    <div id="wmBody"></div>
+  </div>
+</div>
 
 <main class="content">
   <div class="warn hidden" id="fileWarn" data-h="file_warn"></div>
@@ -390,7 +419,7 @@
       <div class="feature"><svg class="i"><use href="#ic-coins"/></svg><b data-i="f1t"></b><span data-i="f1d"></span></div>
       <div class="feature"><svg class="i"><use href="#ic-bolt"/></svg><b data-i="f2t"></b><span data-i="f2d"></span></div>
       <div class="feature"><svg class="i"><use href="#ic-shield"/></svg><b data-i="f3t"></b><span data-i="f3d"></span></div>
-      <div class="feature"><svg class="i"><use href="#ic-info"/></svg><b data-i="f4t"></b><span data-i="f4d"></span></div>
+      <div class="feature"><svg class="i"><use href="#ic-gift"/></svg><b data-i="f4t"></b><span data-i="f4d"></span></div>
     </div>
 
     <h2 data-i="h_recent"></h2>
@@ -592,7 +621,7 @@ const CONFIG = {
   BATCH_SIZE: 20,       // comptes vides fermés par transaction
   HEAVY_BATCH_SIZE: 8,  // lots plus petits quand il faut aussi brûler ou récolter
   DUST_MAX_USD: 0.10,   // en dessous, un reste de token est proposé au brûlage
-  PUMP_REWARDS: false,  // récompenses pump.fun non réclamées (true pour les réactiver)
+  PUMP_REWARDS: true,   // récompenses pump.fun + fermeture des comptes de suivi pump.fun (false pour couper)
 };
 CONFIG.RPC_URL = "https://mainnet.helius-rpc.com/?api-key=" + CONFIG.HELIUS_KEY;
 
@@ -608,15 +637,15 @@ fr: {
   ch_hi: "Plus haut", ch_lo: "Plus bas", ch_loading: "Chargement…", ch_na: "Graphique indisponible",
   ch_1m: "dernière heure et demie", ch_5m: "8 dernières heures", ch_1h: "3 derniers jours", ch_4h: "14 derniers jours", ch_1d: "24 dernières heures",
   ago_now: "maintenant", ago_s: "il y a {n} s", ago_m: "il y a {n} min", ago_h: "il y a {n} h", ago_d: "il y a {n} j",
-  file_warn: "Vous avez ouvert le site depuis un fichier sur votre ordinateur. Phantom ne s'y connecte pas : ouvrez le site en ligne, ou via un petit serveur local (<code>python -m http.server</code> puis <code>http://localhost:8000</code>).",
+  file_warn: "Vous avez ouvert le site depuis un fichier sur votre ordinateur. Les wallets ne s'y connectent pas : ouvrez le site en ligne, ou via un petit serveur local (<code>python -m http.server</code> puis <code>http://localhost:8000</code>).",
   h_badge: "Seulement {fee} % de frais", h_title: "Récupérez les SOL bloqués dans votre wallet",
-  h_sub: "Chaque compte de token vide garde environ 0,002 SOL. RentBack les ferme et vous rend tout en une seule validation.",
-  h_refBy: "Parrainé par", h_connect: "Connecter Phantom", h_safe: "Rien ne bouge sans votre signature.", v_label: "SOL à récupérer",
-  s_count: "Comptes à fermer", s_wsol: "dont SOL emballés (WSOL)", s_wsolNote: "sans frais RentBack", s_rewards: "Récompenses pump.fun",
+  h_sub: "Chaque compte de token vide garde environ 0,002 SOL. RentBack les ferme, récupère ce que pump.fun vous doit et vous rend tout en une seule validation.",
+  h_refBy: "Parrainé par", h_connect: "Connecter mon wallet", h_safe: "Rien ne bouge sans votre signature.", v_label: "SOL à récupérer",
+  s_count: "Comptes à fermer", s_wsol: "dont SOL emballés (WSOL)", s_wsolNote: "sans frais RentBack", s_rewards: "pump.fun (récompenses et comptes)",
   s_dust: "Brûler aussi les tokens sans valeur", s_dustCount: "{n} compte{s}, + {amt}", s_noPrice: "aucun prix",
   s_dustWarn: "Irréversible : les tokens cochés sont détruits. Décochez ce que vous voulez garder.",
   s_total: "Total récupérable", s_fee: "Frais de service ({fee} %)", s_net: "Vous recevez", s_burnN: "{n} à brûler",
-  s_txs: "{n} transactions, validées en une seule fois dans Phantom.", s_tx1: "1 transaction à valider dans Phantom.", s_btn: "Récupérer {amt}",
+  s_txs: "{n} transactions, validées en une seule fois dans votre wallet.", s_tx1: "1 transaction à valider dans votre wallet.", s_btn: "Récupérer {amt}",
   st_scan: "Analyse du wallet…", st_check: "Vérification de chaque compte…", st_readErr: "Erreur de lecture du wallet. Réessayez dans quelques secondes.",
   st_clean: "Aucun compte à fermer. Votre wallet est propre.", st_noSol: "Ajoutez un tout petit peu de SOL sur votre wallet (0,0001 SOL suffit) pour payer les frais du réseau.",
   st_onlyDust: "Il ne reste que des tokens sans valeur : cochez l'option ci-dessous pour les brûler et récupérer leur loyer.",
@@ -625,19 +654,27 @@ fr: {
   r_checkDust: "Vérification des tokens à brûler…", r_nothing: "Rien à récupérer pour l'instant.",
   r_maint: "Service en maintenance : le wallet de frais doit contenir au moins 0,001 SOL. Réessayez plus tard.",
   r_lowSol: "Pas assez de SOL pour payer les frais du réseau. Gardez au moins 0,0001 SOL sur votre wallet.",
-  f1t: "Seulement {fee} %", f1d: "Rien à récupérer, rien à payer.", f2t: "Une seule validation", f2d: "Des centaines de comptes, une fenêtre Phantom.",
-  f3t: "Vos tokens intacts", f3d: "Rien n'est brûlé sans votre accord.", f4t: "Pump.fun non inclus", f4d: "Les récompenses pump.fun (frais créateur, cashback) ne sont pas récupérées.",
+  f1t: "Seulement {fee} %", f1d: "Rien à récupérer, rien à payer.", f2t: "Une seule validation", f2d: "Des centaines de comptes, une seule fenêtre à valider.",
+  f3t: "Vos tokens intacts", f3d: "Rien n'est brûlé sans votre accord.", f4t: "Récompenses pump.fun", f4d: "Cashback, frais créateur et comptes pump.fun, récupérés automatiquement.",
   h_recent: "Dernières récupérations", h_stat: "{amt} récupérés récemment par {n} wallet{s}", h_feedEmpty: "Aucune récupération pour l'instant. Soyez le premier !",
   h_feedErr: "Historique indisponible pour le moment.", h_haveCode: "Vous avez un code de parrainage ?",
   fx_arrived: "arrivés dans votre wallet", fx_close: "Touchez pour fermer",
-  e_cancel: "Vous avez annulé dans Phantom.", e_rentTo: "Un des wallets qui reçoit un paiement est vide : il doit contenir au moins 0,001 SOL.",
+  e_cancel: "Vous avez annulé dans votre wallet.", e_rentTo: "Un des wallets qui reçoit un paiement est vide : il doit contenir au moins 0,001 SOL.",
   e_funds: "Pas assez de SOL pour payer les frais du réseau. Gardez au moins 0,001 SOL sur votre wallet.",
   e_expired: "La transaction a expiré (validation trop longue). Réessayez.", e_generic: "Erreur : {m}",
   c_noWeb3: "Impossible de charger le module Solana. Vérifiez votre connexion puis rechargez la page.",
-  c_file: "Phantom ne se connecte pas à un fichier ouvert depuis l'ordinateur. Ouvrez le site en ligne ou via localhost.",
-  c_noPhantom: "Phantom n'est pas installé. <a href='https://phantom.app' target='_blank' rel='noopener'>Installer Phantom</a>",
-  c_refused: "Connexion refusée.", c_switch: "Choisissez le compte voulu dans Phantom, puis validez la connexion.",
-  p_sub: "L'état de votre wallet et votre historique sur RentBack.", p_locked: "Connectez Phantom pour voir votre profil.",
+  c_file: "Les wallets ne se connectent pas à un fichier ouvert depuis l'ordinateur. Ouvrez le site en ligne ou via localhost.",
+  c_lost: "Votre wallet s'est déconnecté. Reconnectez-le puis réessayez.",
+  wm_title: "Connecter un wallet", wm_sub: "Choisissez votre wallet Solana. Rien ne bouge sans votre signature.", wm_rec: "Recommandé",
+  wm_detected: "Détecté", wm_install: "Installer", wm_open: "Ouvrir l'app",
+  wm_waiting: "Validez la connexion dans {w}", wm_hint: "Rien ne s'ouvre ? Cliquez sur l'icône {w} dans la barre du navigateur et déverrouillez-le.", wm_back: "Retour",
+  wm_safe: "RentBack ne vous demandera jamais votre phrase secrète.", wm_mobile: "Sur téléphone, le site s'ouvre dans le navigateur de l'app choisie.",
+  wm_acct: "Mon wallet", wm_via: "Connecté avec {w}", wm_copy: "Copier l'adresse", wm_copied: "Copiée !", wm_switch: "Changer de wallet", wm_profile: "Mon profil",
+  cw_rejected: "Connexion annulée dans le wallet.",
+  cw_pending: "Une demande attend déjà dans {w} : cliquez sur son icône dans la barre du navigateur pour la valider.",
+  cw_locked: "{w} est verrouillé : ouvrez-le, déverrouillez-le, puis réessayez.",
+  cw_failed: "{w} n'a pas pu se connecter ({m}). Rechargez la page et réessayez.",
+  p_sub: "L'état de votre wallet et votre historique sur RentBack.", p_locked: "Connectez votre wallet pour voir votre profil.",
   p_photo: "Changer la photo", p_photoReset: "Photo par défaut", p_editName: "Modifier le pseudo", p_switch: "Changer de wallet", p_namePh: "Votre pseudo", p_save: "OK",
   p_acc: "Comptes de tokens", p_empty: "Comptes à fermer", p_reclaim: "Récupérable (net)", p_hist: "Votre historique RentBack", p_ops: "Opérations", p_total: "SOL récupérés", p_rank: "Rang",
   p_note: "L'historique est lu directement sur la blockchain, à partir des opérations récentes du service.", p_disconnect: "Déconnecter",
@@ -648,13 +685,13 @@ fr: {
   lb_empty: "Aucune opération pour l'instant. Soyez le premier !", lb_err: "Impossible de charger le classement. Réessayez plus tard.",
   lb_refresh: "Actualiser", lb_gold: "Or", lb_silver: "Argent", lb_bronze: "Bronze",
   ref_sub: "Choisissez votre code, partagez-le, et touchez <b>{ref} %</b> des frais de chaque filleul, à vie, directement sur votre wallet.",
-  ref_locked: "Connectez Phantom pour créer votre code de parrainage.", ref_link: "Votre lien de parrainage", ref_copy: "Copier", ref_copied: "Copié !",
+  ref_locked: "Connectez votre wallet pour créer votre code de parrainage.", ref_link: "Votre lien de parrainage", ref_copy: "Copier", ref_copied: "Copié !",
   ref_choose: "Choisir mon code", ref_change: "Changer de code", ref_codePh: "ex : moncode", ref_reserve: "Réserver",
   ref_rules: "3 à 20 caractères : lettres minuscules, chiffres, - ou _.",
-  ref_note: "Le code est enregistré sur la blockchain : une signature dans Phantom, moins de 0,00001 SOL de frais réseau, aucun frais RentBack. Premier arrivé, premier servi.",
+  ref_note: "Le code est enregistré sur la blockchain : une signature dans votre wallet, moins de 0,00001 SOL de frais réseau, aucun frais RentBack. Premier arrivé, premier servi.",
   ref_avail: "« {c} » est disponible.", ref_mine: "C'est déjà un de vos codes.", ref_taken: "« {c} » est déjà pris.", ref_takenTry: "« {c} » est déjà pris. Essayez-en un autre.",
   ref_checking: "Vérification de la disponibilité…", ref_needSol: "Il faut un tout petit peu de SOL sur votre wallet (0,0001 SOL suffit) pour payer les frais du réseau.",
-  ref_approve: "Validez dans Phantom…", ref_saving: "Enregistrement…", ref_saved: "Code réservé ! Votre lien est prêt.", ref_already: "C'est déjà votre code.",
+  ref_approve: "Validez dans votre wallet…", ref_saving: "Enregistrement…", ref_saved: "Code réservé ! Votre lien est prêt.", ref_already: "C'est déjà votre code.",
   ref_users: "Filleuls actifs", ref_earned: "Gagné", ref_feedEmpty: "Pas encore de gains. Partagez votre lien !", ref_feedErr: "Gains indisponibles pour le moment.",
   ref_how: "Comment ça marche", ref_simT: "Combien ça rapporte ?",
   ref_simText: "Un compte vide rend environ 0,002 SOL. Les frais de {fee} % font environ {per} SOL par compte, dont {ref} % pour vous.",
@@ -681,7 +718,7 @@ fr: {
   sw_fail: "Le module de swap n'a pas pu se charger.", sw_open: "Ouvrir Jupiter",
   tr_sub: "Envoyez des SOL vers une autre adresse. Aucun frais RentBack, seulement les frais du réseau (une fraction de centime).",
   tr_to: "Adresse du destinataire", tr_amt: "Montant en SOL", tr_btn: "Envoyer", tr_warn: "Vérifiez toujours l'adresse : un transfert sur la blockchain ne peut pas être annulé.",
-  tr_connect: "Connectez Phantom pour envoyer des SOL.", tr_bal: "Solde disponible : {amt} {usd}", tr_badAddr: "Adresse invalide.", tr_badAmt: "Montant invalide.",
+  tr_connect: "Connectez votre wallet pour envoyer des SOL.", tr_bal: "Solde disponible : {amt} {usd}", tr_badAddr: "Adresse invalide.", tr_badAmt: "Montant invalide.",
   tr_sending: "Envoi en cours…", tr_sent: "Envoyé.", tr_fail: "Transfert annulé ou refusé.",
   i_title: "Comment ça marche ?", i_sub: "Tout ce qu'il faut savoir sur le loyer Solana et sur RentBack.",
   i_size: "Taille d'un compte", i_sizeV: "165 octets", i_sizeS: "compte de token standard", i_net: "Frais réseau", i_netS: "par transaction", i_perAcc: "{usd} par compte",
@@ -692,18 +729,18 @@ fr: {
   i_p3: "RentBack prend {fee} % des SOL récupérés, dans la même transaction. Le réseau Solana prend environ 0,00001 SOL. Aucun frais sur le SOL emballé qui vous est rendu. Si vous n'avez rien à récupérer, vous ne payez rien.",
   i_steps: "Les étapes", i_faq: "Questions fréquentes",
   i_stepsList: [
-    "<strong>Connectez Phantom.</strong> RentBack lit votre wallet, sans rien pouvoir déplacer.",
-    "<strong>Analyse.</strong> Le site repère les comptes vides et le SOL emballé, et teste chaque fermeture avant de vous la proposer.",
+    "<strong>Connectez votre wallet.</strong> Phantom, Solflare ou Backpack : RentBack lit votre wallet, sans rien pouvoir déplacer.",
+    "<strong>Analyse.</strong> Le site repère les comptes vides, le SOL emballé et ce que pump.fun vous doit, et teste chaque fermeture avant de vous la proposer.",
     "<strong>Récapitulatif.</strong> Vous voyez exactement ce que vous allez recevoir.",
-    "<strong>Une validation.</strong> Vous signez dans Phantom et les SOL reviennent aussitôt sur votre wallet.",
+    "<strong>Une validation.</strong> Vous signez une fois et les SOL reviennent aussitôt sur votre wallet.",
   ],
   i_faqList: [
     ["Est-ce sûr ?", "Oui. Rien ne se passe sans votre signature, et la blockchain refuse de fermer un compte qui contient encore des tokens. Des tokens ne sont brûlés que si vous cochez l'option et choisissez lesquels."],
     ["Combien vais-je récupérer ?", "Environ 0,002 SOL par compte vide. Certains comptes Token-2022 en contiennent un peu plus, et le SOL emballé (WSOL) vous est rendu en entier. Le montant exact est affiché avant la signature."],
-    ["Combien coûte le service ?", "{fee} % des SOL récupérés, prélevés dans la même transaction, plus les frais du réseau Solana. Rien à récupérer, rien à payer."],
+    ["Combien coûte le service ?", "{fee} % des SOL récupérés (loyer et récompenses), prélevés dans la même transaction, plus les frais du réseau Solana. Rien à récupérer, rien à payer."],
     ["C'est quoi « brûler les tokens sans valeur » ?", "Il reste souvent des miettes de memecoins ou des tokens d'airdrop sans valeur, et tant qu'il en reste, le compte ne peut pas être fermé. Si vous l'acceptez, RentBack détruit ces miettes puis ferme le compte. Seuls les tokens à moins de 0,10 $ sont proposés, jamais les NFT, et c'est vous qui cochez."],
     ["Est-ce que ça touche à mes airdrops ?", "Non. Un compte vide ne contient rien. Si vous recevez à nouveau ce token plus tard, un nouveau compte sera simplement créé."],
-    ["Et mes récompenses pump.fun ?", "RentBack ne les récupère pas. Les frais créateur et le cashback pump.fun restent où ils sont : réclamez-les directement sur pump.fun."],
+    ["Et mes récompenses pump.fun ?", "RentBack réclame le cashback et les frais créateur pump.fun qui vous attendent, puis ferme les comptes de suivi que pump.fun a ouverts à votre nom quand vous avez tradé, et vous rend leur loyer. Ça ne vous empêche pas de toucher des récompenses plus tard. Si des tokens PUMP vous attendent encore, ce compte reste ouvert : réclamez-les d'abord sur pump.fun."],
     ["Pourquoi certains comptes ne sont pas fermés ?", "Un compte dont un autre wallet a l'autorité de fermeture, ou que le programme du token refuse de fermer, ne peut pas l'être par vous. RentBack teste chaque compte et ignore ceux-là, sans bloquer les autres."],
     ["RentBack garde-t-il mes SOL ?", "Jamais. Les SOL reviennent directement de la blockchain vers votre wallet. Les frais partent dans la même transaction, et tout est vérifiable sur Solscan."],
     ["Qui est derrière RentBack ?", "Un projet indépendant, né d'une communauté Discord. D'autres services de ce type existent, avec leurs propres frais : RentBack mise sur la simplicité et la rapidité."],
@@ -711,10 +748,10 @@ fr: {
   b_sub: "Guides et explications sur Solana.", b_read: "{n} de lecture", b_back: "Tous les articles",
   a_sub: "Un problème ? Voici les solutions aux cas les plus courants.",
   a_list: [
-    ["Phantom ne se connecte pas", "Vérifiez que l'extension Phantom est installée et déverrouillée. Sur mobile, ouvrez le site dans le navigateur intégré à l'app Phantom : le bouton de connexion vous y redirige. Phantom ne fonctionne pas sur un fichier ouvert directement depuis l'ordinateur."],
+    ["Mon wallet ne se connecte pas", "Cliquez sur « Connecter » et choisissez votre wallet. Si rien ne s'ouvre, cliquez sur l'icône du wallet dans la barre du navigateur : il est peut-être verrouillé, ou une demande y attend déjà. Sur téléphone, choisissez votre wallet dans la liste : le site s'ouvre dans le navigateur de son app. Les wallets ne fonctionnent pas sur un fichier ouvert directement depuis l'ordinateur."],
     ["« Erreur de lecture du wallet »", "Le réseau Solana est parfois saturé. Attendez quelques secondes et rechargez la page."],
-    ["La transaction a échoué", "Si elle a échoué, rien n'a été prélevé. Gardez au moins 0,001 SOL sur votre wallet, validez rapidement dans Phantom, puis réessayez."],
-    ["Phantom affiche un avertissement", "Lisez toujours ce que Phantom vous montre. Vous devez voir des SOL qui reviennent vers vous et un petit virement correspondant aux {fee} % de frais. Si vous voyez autre chose, n'approuvez pas."],
+    ["La transaction a échoué", "Si elle a échoué, rien n'a été prélevé. Gardez au moins 0,001 SOL sur votre wallet, validez rapidement dans votre wallet, puis réessayez."],
+    ["Mon wallet affiche un avertissement", "Lisez toujours ce que votre wallet vous montre. Vous devez voir des SOL qui reviennent vers vous et un petit virement correspondant aux {fee} % de frais. Si vous voyez autre chose, n'approuvez pas."],
     ["Je n'entends pas le son", "Le réglage du son se trouve dans le menu ☰ en haut à droite. Vérifiez aussi que votre téléphone n'est pas en mode silencieux."],
   ],
   a_contactT: "Nous contacter", a_contactD: "Posez vos questions sur le Discord. Nous ne vous demanderons jamais votre phrase secrète : quiconque la demande est un arnaqueur.",
@@ -729,15 +766,15 @@ en: {
   ch_hi: "High", ch_lo: "Low", ch_loading: "Loading…", ch_na: "Chart unavailable",
   ch_1m: "last 90 minutes", ch_5m: "last 8 hours", ch_1h: "last 3 days", ch_4h: "last 14 days", ch_1d: "last 24 hours",
   ago_now: "now", ago_s: "{n}s ago", ago_m: "{n} min ago", ago_h: "{n}h ago", ago_d: "{n}d ago",
-  file_warn: "You opened the site from a file on your computer. Phantom can't connect to it: open the site online, or through a small local server (<code>python -m http.server</code> then <code>http://localhost:8000</code>).",
+  file_warn: "You opened the site from a file on your computer. Wallets can't connect to it: open the site online, or through a small local server (<code>python -m http.server</code> then <code>http://localhost:8000</code>).",
   h_badge: "Only {fee}% fee", h_title: "Reclaim the SOL locked in your wallet",
-  h_sub: "Every empty token account holds about 0.002 SOL. RentBack closes them and sends everything back in a single approval.",
-  h_refBy: "Referred by", h_connect: "Connect Phantom", h_safe: "Nothing moves without your signature.", v_label: "SOL to reclaim",
-  s_count: "Accounts to close", s_wsol: "incl. wrapped SOL (WSOL)", s_wsolNote: "no RentBack fee", s_rewards: "pump.fun rewards",
+  h_sub: "Every empty token account holds about 0.002 SOL. RentBack closes them, collects what pump.fun owes you and sends everything back in a single approval.",
+  h_refBy: "Referred by", h_connect: "Connect my wallet", h_safe: "Nothing moves without your signature.", v_label: "SOL to reclaim",
+  s_count: "Accounts to close", s_wsol: "incl. wrapped SOL (WSOL)", s_wsolNote: "no RentBack fee", s_rewards: "pump.fun (rewards & accounts)",
   s_dust: "Also burn worthless tokens", s_dustCount: "{n} account{s}, + {amt}", s_noPrice: "no price",
   s_dustWarn: "Irreversible: checked tokens are destroyed. Uncheck anything you want to keep.",
   s_total: "Total reclaimable", s_fee: "Service fee ({fee}%)", s_net: "You receive", s_burnN: "{n} to burn",
-  s_txs: "{n} transactions, approved at once in Phantom.", s_tx1: "1 transaction to approve in Phantom.", s_btn: "Reclaim {amt}",
+  s_txs: "{n} transactions, approved at once in your wallet.", s_tx1: "1 transaction to approve in your wallet.", s_btn: "Reclaim {amt}",
   st_scan: "Scanning your wallet…", st_check: "Testing each account…", st_readErr: "Couldn't read the wallet. Try again in a few seconds.",
   st_clean: "Nothing to close. Your wallet is clean.", st_noSol: "Add a tiny bit of SOL to your wallet (0.0001 SOL is enough) to pay network fees.",
   st_onlyDust: "Only worthless tokens are left: tick the option below to burn them and reclaim their rent.",
@@ -746,19 +783,27 @@ en: {
   r_checkDust: "Checking the tokens to burn…", r_nothing: "Nothing to reclaim right now.",
   r_maint: "Under maintenance: the fee wallet needs at least 0.001 SOL. Try again later.",
   r_lowSol: "Not enough SOL for network fees. Keep at least 0.0001 SOL in your wallet.",
-  f1t: "Only {fee}%", f1d: "Nothing to reclaim, nothing to pay.", f2t: "One approval", f2d: "Hundreds of accounts, one Phantom window.",
-  f3t: "Your tokens stay put", f3d: "Nothing is burned unless you choose to.", f4t: "pump.fun not included", f4d: "pump.fun rewards (creator fees, cashback) are not claimed.",
+  f1t: "Only {fee}%", f1d: "Nothing to reclaim, nothing to pay.", f2t: "One approval", f2d: "Hundreds of accounts, a single window to approve.",
+  f3t: "Your tokens stay put", f3d: "Nothing is burned unless you choose to.", f4t: "pump.fun rewards", f4d: "Cashback, creator fees and pump.fun accounts, collected automatically.",
   h_recent: "Latest reclaims", h_stat: "{amt} reclaimed recently by {n} wallet{s}", h_feedEmpty: "No reclaims yet. Be the first!",
   h_feedErr: "History unavailable right now.", h_haveCode: "Got a referral code?",
   fx_arrived: "landed in your wallet", fx_close: "Tap to close",
-  e_cancel: "You cancelled in Phantom.", e_rentTo: "One of the receiving wallets is empty: it needs at least 0.001 SOL.",
+  e_cancel: "You cancelled in your wallet.", e_rentTo: "One of the receiving wallets is empty: it needs at least 0.001 SOL.",
   e_funds: "Not enough SOL for network fees. Keep at least 0.001 SOL in your wallet.",
   e_expired: "The transaction expired (approval took too long). Try again.", e_generic: "Error: {m}",
   c_noWeb3: "Couldn't load the Solana module. Check your connection and reload the page.",
-  c_file: "Phantom can't connect to a file opened from your computer. Open the site online or through localhost.",
-  c_noPhantom: "Phantom isn't installed. <a href='https://phantom.app' target='_blank' rel='noopener'>Install Phantom</a>",
-  c_refused: "Connection declined.", c_switch: "Pick the account you want in Phantom, then approve the connection.",
-  p_sub: "Your wallet status and your RentBack history.", p_locked: "Connect Phantom to see your profile.",
+  c_file: "Wallets can't connect to a file opened from your computer. Open the site online or through localhost.",
+  c_lost: "Your wallet disconnected. Reconnect it and try again.",
+  wm_title: "Connect a wallet", wm_sub: "Pick your Solana wallet. Nothing moves without your signature.", wm_rec: "Recommended",
+  wm_detected: "Detected", wm_install: "Install", wm_open: "Open app",
+  wm_waiting: "Approve the connection in {w}", wm_hint: "Nothing showing up? Click the {w} icon in your browser toolbar and unlock it.", wm_back: "Back",
+  wm_safe: "RentBack will never ask for your secret phrase.", wm_mobile: "On your phone, the site opens in the browser inside the wallet app.",
+  wm_acct: "My wallet", wm_via: "Connected with {w}", wm_copy: "Copy address", wm_copied: "Copied!", wm_switch: "Switch wallet", wm_profile: "My profile",
+  cw_rejected: "Connection cancelled in the wallet.",
+  cw_pending: "A request is already waiting in {w}: click its icon in your browser toolbar to approve it.",
+  cw_locked: "{w} is locked: open it, unlock it, then try again.",
+  cw_failed: "{w} couldn't connect ({m}). Reload the page and try again.",
+  p_sub: "Your wallet status and your RentBack history.", p_locked: "Connect your wallet to see your profile.",
   p_photo: "Change photo", p_photoReset: "Default photo", p_editName: "Edit nickname", p_switch: "Switch wallet", p_namePh: "Your nickname", p_save: "OK",
   p_acc: "Token accounts", p_empty: "Accounts to close", p_reclaim: "Reclaimable (net)", p_hist: "Your RentBack history", p_ops: "Operations", p_total: "SOL reclaimed", p_rank: "Rank",
   p_note: "History is read straight from the blockchain, based on the service's recent operations.", p_disconnect: "Disconnect",
@@ -769,13 +814,13 @@ en: {
   lb_empty: "No operations yet. Be the first!", lb_err: "Couldn't load the leaderboard. Try again later.",
   lb_refresh: "Refresh", lb_gold: "Gold", lb_silver: "Silver", lb_bronze: "Bronze",
   ref_sub: "Pick your code, share it, and earn <b>{ref}%</b> of every referred user's fees, for life, straight to your wallet.",
-  ref_locked: "Connect Phantom to create your referral code.", ref_link: "Your referral link", ref_copy: "Copy", ref_copied: "Copied!",
+  ref_locked: "Connect your wallet to create your referral code.", ref_link: "Your referral link", ref_copy: "Copy", ref_copied: "Copied!",
   ref_choose: "Choose my code", ref_change: "Change code", ref_codePh: "e.g. mycode", ref_reserve: "Reserve",
   ref_rules: "3 to 20 characters: lowercase letters, digits, - or _.",
-  ref_note: "Your code is recorded on the blockchain: one signature in Phantom, under 0.00001 SOL in network fees, no RentBack fee. First come, first served.",
+  ref_note: "Your code is recorded on the blockchain: one signature in your wallet, under 0.00001 SOL in network fees, no RentBack fee. First come, first served.",
   ref_avail: "\"{c}\" is available.", ref_mine: "That's already one of your codes.", ref_taken: "\"{c}\" is taken.", ref_takenTry: "\"{c}\" is taken. Try another one.",
   ref_checking: "Checking availability…", ref_needSol: "You need a tiny bit of SOL in your wallet (0.0001 SOL is enough) for network fees.",
-  ref_approve: "Approve in Phantom…", ref_saving: "Recording…", ref_saved: "Code reserved! Your link is ready.", ref_already: "That's already your code.",
+  ref_approve: "Approve in your wallet…", ref_saving: "Recording…", ref_saved: "Code reserved! Your link is ready.", ref_already: "That's already your code.",
   ref_users: "Active referrals", ref_earned: "Earned", ref_feedEmpty: "No earnings yet. Share your link!", ref_feedErr: "Earnings unavailable right now.",
   ref_how: "How it works", ref_simT: "How much can you earn?",
   ref_simText: "An empty account returns about 0.002 SOL. The {fee}% fee is about {per} SOL per account, and {ref}% of that is yours.",
@@ -802,7 +847,7 @@ en: {
   sw_fail: "The swap module couldn't load.", sw_open: "Open Jupiter",
   tr_sub: "Send SOL to another address. No RentBack fee, only network fees (a fraction of a cent).",
   tr_to: "Recipient address", tr_amt: "Amount in SOL", tr_btn: "Send", tr_warn: "Always double-check the address: a blockchain transfer can't be undone.",
-  tr_connect: "Connect Phantom to send SOL.", tr_bal: "Available balance: {amt} {usd}", tr_badAddr: "Invalid address.", tr_badAmt: "Invalid amount.",
+  tr_connect: "Connect your wallet to send SOL.", tr_bal: "Available balance: {amt} {usd}", tr_badAddr: "Invalid address.", tr_badAmt: "Invalid amount.",
   tr_sending: "Sending…", tr_sent: "Sent.", tr_fail: "Transfer cancelled or rejected.",
   i_title: "How does it work?", i_sub: "Everything to know about Solana rent and RentBack.",
   i_size: "Account size", i_sizeV: "165 bytes", i_sizeS: "standard token account", i_net: "Network fee", i_netS: "per transaction", i_perAcc: "{usd} per account",
@@ -813,18 +858,18 @@ en: {
   i_p3: "RentBack takes {fee}% of the SOL reclaimed, in the same transaction. The Solana network takes about 0.00001 SOL. No fee on wrapped SOL returned to you. If there's nothing to reclaim, you pay nothing.",
   i_steps: "The steps", i_faq: "FAQ",
   i_stepsList: [
-    "<strong>Connect Phantom.</strong> RentBack reads your wallet and can't move anything.",
-    "<strong>Scan.</strong> The site finds empty accounts and wrapped SOL, and tests every close before offering it.",
+    "<strong>Connect your wallet.</strong> Phantom, Solflare or Backpack: RentBack reads your wallet and can't move anything.",
+    "<strong>Scan.</strong> The site finds empty accounts, wrapped SOL and what pump.fun owes you, and tests every close before offering it.",
     "<strong>Summary.</strong> You see exactly what you'll receive.",
-    "<strong>One approval.</strong> You sign in Phantom and the SOL comes straight back to your wallet.",
+    "<strong>One approval.</strong> You sign once and the SOL comes straight back to your wallet.",
   ],
   i_faqList: [
     ["Is it safe?", "Yes. Nothing happens without your signature, and the blockchain refuses to close an account that still holds tokens. Tokens are only burned if you tick the option and pick which ones."],
     ["How much will I get back?", "About 0.002 SOL per empty account. Some Token-2022 accounts hold a bit more, and wrapped SOL (WSOL) is returned in full. The exact amount is shown before you sign."],
-    ["How much does it cost?", "{fee}% of the SOL reclaimed, taken in the same transaction, plus Solana network fees. Nothing to reclaim, nothing to pay."],
+    ["How much does it cost?", "{fee}% of the SOL reclaimed (rent and rewards), taken in the same transaction, plus Solana network fees. Nothing to reclaim, nothing to pay."],
     ["What does \"burn worthless tokens\" mean?", "Wallets often keep crumbs of memecoins or worthless airdrop tokens, and while any are left the account can't be closed. If you agree, RentBack destroys those crumbs and then closes the account. Only tokens worth under $0.10 are offered, never NFTs, and you choose."],
     ["Does it affect my airdrops?", "No. An empty account holds nothing. If you receive that token again later, a new account is simply created."],
-    ["What about my pump.fun rewards?", "RentBack doesn't claim them. pump.fun creator fees and cashback stay where they are: claim them directly on pump.fun."],
+    ["What about my pump.fun rewards?", "RentBack claims the pump.fun cashback and creator fees waiting for you, then closes the tracking accounts pump.fun opened in your name when you traded, and gives you back their rent. It doesn't stop you from earning rewards later. If PUMP tokens are still waiting for you, that account stays open: claim them on pump.fun first."],
     ["Why aren't some accounts closed?", "An account whose close authority belongs to another wallet, or that the token program refuses to close, can't be closed by you. RentBack tests every account and skips those without blocking the rest."],
     ["Does RentBack hold my SOL?", "Never. The SOL goes straight from the blockchain to your wallet. Fees leave in the same transaction, and everything can be checked on Solscan."],
     ["Who's behind RentBack?", "An independent project that grew out of a Discord community. Other services like this exist with their own fees: RentBack bets on simplicity and speed."],
@@ -832,10 +877,10 @@ en: {
   b_sub: "Guides and explainers about Solana.", b_read: "{n} read", b_back: "All articles",
   a_sub: "Stuck? Here are fixes for the most common issues.",
   a_list: [
-    ["Phantom won't connect", "Make sure the Phantom extension is installed and unlocked. On mobile, open the site in the browser built into the Phantom app: the connect button takes you there. Phantom doesn't work on a file opened straight from your computer."],
+    ["My wallet won't connect", "Click \"Connect\" and pick your wallet. If nothing opens, click the wallet's icon in your browser toolbar: it may be locked, or a request may already be waiting there. On a phone, pick your wallet in the list: the site opens in the browser inside its app. Wallets don't work on a file opened straight from your computer."],
     ["\"Couldn't read the wallet\"", "The Solana network is sometimes congested. Wait a few seconds and reload the page."],
-    ["The transaction failed", "If it failed, nothing was charged. Keep at least 0.001 SOL in your wallet, approve quickly in Phantom, then try again."],
-    ["Phantom shows a warning", "Always read what Phantom shows you. You should see SOL coming back to you and a small transfer matching the {fee}% fee. If you see anything else, don't approve."],
+    ["The transaction failed", "If it failed, nothing was charged. Keep at least 0.001 SOL in your wallet, approve quickly, then try again."],
+    ["My wallet shows a warning", "Always read what your wallet shows you. You should see SOL coming back to you and a small transfer matching the {fee}% fee. If you see anything else, don't approve."],
     ["I can't hear the sound", "The sound setting is in the ☰ menu at the top right. Also check that your phone isn't on silent."],
   ],
   a_contactT: "Contact us", a_contactD: "Ask your questions on Discord. We will never ask for your secret phrase: anyone who does is a scammer.",
@@ -848,7 +893,7 @@ const POSTS = {
     { tag: "Astuce", icon: "chart", color: "#3ee6a8", title: "Pourquoi votre wallet accumule des comptes vides", read: "2 min",
       body: "<p>Chaque memecoin acheté, chaque airdrop reçu, chaque NFT spam crée un compte de token. Quand vous revendez tout, le compte ne disparaît pas tout seul.</p><p>Après quelques mois de trading, il est courant d'avoir 20, 50 voire plus de 100 comptes vides. À 0,002 SOL pièce, ça fait vite plusieurs dixièmes de SOL qui dorment.</p><p>Bonne habitude : passez un coup de RentBack une fois par mois.</p>" },
     { tag: "Sécurité", icon: "shield", color: "#ffc857", title: "Les 3 règles pour ne jamais se faire vider son wallet", read: "2 min",
-      body: "<p><strong>1. Ne donnez jamais votre phrase secrète.</strong> Aucun site, aucun support, aucun admin Discord n'en a besoin. Jamais.</p><p><strong>2. Lisez ce que Phantom affiche avant de signer.</strong> Une transaction honnête montre clairement ce qui entre et ce qui sort de votre wallet.</p><p><strong>3. Méfiez-vous des liens envoyés en message privé.</strong> Tapez vous-même l'adresse des sites que vous utilisez.</p>" },
+      body: "<p><strong>1. Ne donnez jamais votre phrase secrète.</strong> Aucun site, aucun support, aucun admin Discord n'en a besoin. Jamais.</p><p><strong>2. Lisez ce que votre wallet affiche avant de signer.</strong> Une transaction honnête montre clairement ce qui entre et ce qui sort de votre wallet.</p><p><strong>3. Méfiez-vous des liens envoyés en message privé.</strong> Tapez vous-même l'adresse des sites que vous utilisez.</p>" },
   ],
   en: [
     { tag: "Guide", icon: "info", color: "#4fd1ff", title: "Solana rent, explained simply", read: "3 min",
@@ -856,7 +901,7 @@ const POSTS = {
     { tag: "Tip", icon: "chart", color: "#3ee6a8", title: "Why your wallet piles up empty accounts", read: "2 min",
       body: "<p>Every memecoin you buy, every airdrop you receive, every spam NFT creates a token account. When you sell everything, the account doesn't go away on its own.</p><p>After a few months of trading, it's common to have 20, 50 or even 100+ empty accounts. At 0.002 SOL each, that quickly adds up to several tenths of a SOL sitting idle.</p><p>Good habit: run RentBack once a month.</p>" },
     { tag: "Security", icon: "shield", color: "#ffc857", title: "3 rules to never get your wallet drained", read: "2 min",
-      body: "<p><strong>1. Never share your secret phrase.</strong> No site, no support team, no Discord admin needs it. Ever.</p><p><strong>2. Read what Phantom shows before you sign.</strong> An honest transaction clearly shows what goes in and out of your wallet.</p><p><strong>3. Be wary of links sent in DMs.</strong> Type the address of the sites you use yourself.</p>" },
+      body: "<p><strong>1. Never share your secret phrase.</strong> No site, no support team, no Discord admin needs it. Ever.</p><p><strong>2. Read what your wallet shows before you sign.</strong> An honest transaction clearly shows what goes in and out of your wallet.</p><p><strong>3. Be wary of links sent in DMs.</strong> Type the address of the sites you use yourself.</p>" },
   ],
 };
 
@@ -866,6 +911,7 @@ const fmt = (lamports, d = 6) => (lamports / 1e9).toFixed(d) + " SOL";
 const short = (a) => a.slice(0, 4) + "…" + a.slice(-4);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const plural = (n) => (n > 1 ? "s" : "");
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
 const store = {
   get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
@@ -1139,7 +1185,7 @@ window.addEventListener("hashchange", route);
 $("menuBtn").onclick = openDrawer;
 $("drawerClose").onclick = closeDrawer;
 $("scrim").onclick = closeDrawer;
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeDrawer(); $("pricePop").classList.add("hidden"); } });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeDrawer(); closeWalletModal(); $("pricePop").classList.add("hidden"); } });
 $("haveCode").onclick = (e) => { e.preventDefault(); if (location.hash === "#code") route(); else location.hash = "#code"; };
 
 /* ---------- Solana ---------- */
@@ -1198,30 +1244,123 @@ function explainError(e) {
   return t("e_generic", { m: m.slice(0, 200) });
 }
 
-/* ---------- Wallet ---------- */
-function getProvider() {
-  if (window.phantom?.solana?.isPhantom) return window.phantom.solana;
-  if (window.solana?.isPhantom) return window.solana;
-  return null;
-}
+/* ---------- Wallet : détection, fenêtre de connexion, compte ---------- */
 const isMobile = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-async function connectWallet() {
-  audio();
-  $("connectError").textContent = "";
-  const provider = getProvider();
-  if (!provider) {
-    if (isMobile() && location.protocol !== "file:") { location.href = "https://phantom.app/ul/browse/" + encodeURIComponent(location.href) + "?ref=" + encodeURIComponent(location.origin); return; }
-    location.hash = "#recuperer";
-    if (location.protocol === "file:") $("connectError").textContent = t("c_file"); else $("connectError").innerHTML = t("c_noPhantom");
+const WALLETS = [
+  { id: "phantom", name: "Phantom", color: "#ab9ff2", trusted: true, url: "https://phantom.app/download",
+    get: () => (window.phantom?.solana?.isPhantom ? window.phantom.solana : window.solana?.isPhantom ? window.solana : null),
+    deep: (u) => "https://phantom.app/ul/browse/" + encodeURIComponent(u) + "?ref=" + encodeURIComponent(location.origin) },
+  { id: "solflare", name: "Solflare", color: "#fc7227", url: "https://solflare.com/download",
+    get: () => (window.solflare?.isSolflare ? window.solflare : null),
+    deep: (u) => "https://solflare.com/ul/v1/browse/" + encodeURIComponent(u) + "?ref=" + encodeURIComponent(location.origin) },
+  { id: "backpack", name: "Backpack", color: "#e33e3f", url: "https://backpack.app/downloads",
+    get: () => (window.backpack?.isBackpack ? window.backpack : null) },
+];
+let wallet = null, walletDef = null, wmView = "list", wmWaitFor = null, wmErr = "", wmSig = "", wmPoll = null, wmHintT = null;
+const boundProviders = new WeakSet();
+const getProvider = () => wallet;
+const detectSig = () => WALLETS.map((w) => (w.get() ? 1 : 0)).join("");
+async function waitForWallet(w, ms) { for (let i = 0; i < ms / 100 && !w.get(); i++) await sleep(100); return w.get(); }
+function connectError(e, w) {
+  const m = String(e?.message || e || ""), c = e?.code;
+  if (c === 4001 || /reject|declin|cancel|denied|closed/i.test(m)) return t("cw_rejected");
+  if (c === -32002 || /pending|already/i.test(m)) return t("cw_pending", { w: w.name });
+  if (/lock/i.test(m)) return t("cw_locked", { w: w.name });
+  return t("cw_failed", { w: w.name, m: m.slice(0, 120) || "?" });
+}
+function openWalletModal(view) {
+  wmView = view || (owner ? "account" : "list"); wmErr = "";
+  closeDrawer(); $("pricePop").classList.add("hidden");
+  $("walletModal").classList.remove("hidden");
+  renderWalletModal();
+  clearInterval(wmPoll); let n = 0;
+  wmPoll = setInterval(() => { // les extensions se chargent parfois après la page : la liste se met à jour toute seule
+    if (++n > 30) clearInterval(wmPoll);
+    if (wmView === "list" && detectSig() !== wmSig) renderWalletModal();
+  }, 100);
+  setTimeout(() => $("wmBody").querySelector("button, a")?.focus(), 50);
+}
+function closeWalletModal() { $("walletModal").classList.add("hidden"); clearInterval(wmPoll); clearTimeout(wmHintT); }
+function connectWallet() { openWalletModal("list"); }
+function renderWalletModal() {
+  const body = $("wmBody");
+  clearTimeout(wmHintT);
+  if (wmView === "account" && owner) {
+    const a = owner.toBase58();
+    $("wmTitle").textContent = t("wm_acct");
+    body.innerHTML = '<div class="wacct"><img class="avatar" width="48" height="48" alt="" src="' + avatarFor(a) + '"><div style="min-width:0"><b>' + nickname(a) + '</b><div class="addr">' + a + '</div><span class="muted">' + t("wm_via", { w: walletDef ? walletDef.name : "wallet" }) + "</span></div></div>" +
+      '<div class="actions"><button class="btn ghost small" id="wmCopy">' + t("wm_copy") + '</button><a class="btn ghost small" href="#profil" id="wmProfile">' + t("wm_profile") + '</a><a class="btn ghost small" href="https://solscan.io/account/' + a + '" target="_blank" rel="noopener">Solscan</a>' +
+      '<button class="btn ghost small" id="wmSwitch">' + t("wm_switch") + '</button><button class="btn ghost small" id="wmLogout">' + t("w_disconnect") + "</button></div>";
+    $("wmCopy").onclick = async () => { try { await navigator.clipboard.writeText(a); } catch (e) {} $("wmCopy").textContent = t("wm_copied"); };
+    $("wmProfile").onclick = closeWalletModal;
+    $("wmSwitch").onclick = async () => { await disconnect(); openWalletModal("list"); };
+    $("wmLogout").onclick = disconnect;
     return;
   }
-  try { const res = await provider.connect(); owner = new PublicKey(res.publicKey.toString()); onConnected(); }
-  catch (e) { $("connectError").textContent = t("c_refused"); }
+  $("wmTitle").textContent = t("wm_title");
+  if (wmView === "wait" && wmWaitFor) {
+    const w = wmWaitFor;
+    body.innerHTML = '<div class="wwait"><span class="wlogo big" style="background:' + w.color + '">' + w.name[0] + '</span><div class="spin"></div><b>' + t("wm_waiting", { w: w.name }) +
+      '</b><p class="muted" id="wmHint" style="min-height:3em"></p><button class="btn ghost small" id="wmBack">' + t("wm_back") + "</button></div>";
+    $("wmBack").onclick = () => { wmView = "list"; renderWalletModal(); };
+    wmHintT = setTimeout(() => { if ($("wmHint")) $("wmHint").textContent = t("wm_hint", { w: w.name }); }, 6000);
+    return;
+  }
+  const mobile = isMobile();
+  wmSig = detectSig();
+  body.innerHTML = '<p class="muted" style="margin:0">' + t("wm_sub") + "</p>" +
+    (location.protocol === "file:" ? '<div class="warn" style="margin:12px 0 0">' + t("c_file") + "</div>" : "") +
+    '<div class="wlist">' + WALLETS.map((w, i) => {
+      const found = !!w.get(), deep = !found && mobile && !!w.deep;
+      const inner = '<span class="wlogo" style="background:' + w.color + '">' + w.name[0] + '</span><span class="wname">' + w.name + (i === 0 ? "<small>" + t("wm_rec") + "</small>" : "") + "</span>" +
+        '<span class="wtag' + (found ? " on" : "") + '">' + t(found ? "wm_detected" : deep ? "wm_open" : "wm_install") + "</span>";
+      return found || deep ? '<button class="wopt" data-w="' + w.id + '">' + inner + "</button>" : '<a class="wopt" href="' + w.url + '" target="_blank" rel="noopener">' + inner + "</a>";
+    }).join("") + "</div>" +
+    '<div class="error" role="alert">' + esc(wmErr) + "</div>" +
+    (mobile ? '<p class="muted note">' + t("wm_mobile") + "</p>" : "") +
+    '<p class="muted note">' + t("wm_safe") + "</p>";
+  body.querySelectorAll("button.wopt").forEach((b) => (b.onclick = () => pickWallet(WALLETS.find((w) => w.id === b.dataset.w))));
+}
+async function pickWallet(w) {
+  audio();
+  const p = w.get();
+  if (!p) { if (isMobile() && w.deep && location.protocol !== "file:") location.href = w.deep(location.href); return; }
+  if (location.protocol === "file:") { wmErr = t("c_file"); renderWalletModal(); return; }
+  wmErr = ""; wmView = "wait"; wmWaitFor = w; renderWalletModal();
+  try {
+    const res = await p.connect();
+    const key = res?.publicKey || p.publicKey;
+    if (!key) throw new Error("no public key");
+    useWallet(w, p, key);
+    closeWalletModal();
+  } catch (e) {
+    console.warn("[RentBack] connexion " + w.name, e);
+    wmErr = connectError(e, w); wmView = "list"; renderWalletModal();
+  }
+}
+function useWallet(w, p, key) {
+  wallet = p; walletDef = w; owner = new PublicKey(key.toString());
+  store.set("rb-wallet", w.id);
+  bindProvider(p);
+  onConnected();
+}
+function bindProvider(p) {
+  if (!p.on || boundProviders.has(p)) return;
+  boundProviders.add(p);
+  p.on("accountChanged", async (key) => {
+    if (wallet !== p) return;
+    if (key) { owner = new PublicKey(key.toString()); onConnected(); return; }
+    try { const r = await p.connect({ onlyIfTrusted: true }); const k = r?.publicKey || p.publicKey; if (k) { owner = new PublicKey(k.toString()); onConnected(); return; } } catch (e) {}
+    disconnect();
+  });
+  p.on("disconnect", () => { if (wallet === p) disconnect(); });
 }
 function renderIdentity() {
   const a = owner?.toBase58();
-  $("walletBtn").innerHTML = a ? '<span class="long">' + t("w_disconnect") + " | </span>" + short(a) : t("w_connect");
+  $("walletBtn").innerHTML = a ? '<img class="avatar" width="26" height="26" alt="" src="' + avatarFor(a) + '"><span class="long">' + short(a) + "</span>"
+    : '<svg class="i"><use href="#ic-wallet"/></svg><span>' + t("w_connect") + "</span>";
   $("walletBtn").classList.toggle("cta", !a);
+  $("walletBtn").classList.toggle("acct", !!a);
   $("meAvatar").src = avatarFor(a);
   $("meName").textContent = a ? nickname(a) : t("me_guest");
   $("meSub").textContent = a ? short(a) : t("me_guestSub");
@@ -1231,7 +1370,6 @@ function renderIdentity() {
   }
 }
 function onConnected() {
-  watchAccount();
   renderIdentity(); renderRefBanner(); captureRefFromLink();
   $("connectCard").classList.add("hidden");
   $("scanCard").classList.remove("hidden");
@@ -1240,18 +1378,30 @@ function onConnected() {
   if (curView !== "recuperer") onView(curView);
 }
 async function disconnect() {
-  try { await getProvider()?.disconnect(); } catch (e) {}
+  const p = wallet;
+  wallet = null; walletDef = null; store.set("rb-wallet", "off");
+  try { await p?.disconnect(); } catch (e) {}
   owner = null; accounts = []; plan = []; dustList = [];
-  renderIdentity(); renderRefBanner();
+  closeWalletModal(); renderIdentity(); renderRefBanner();
   $("scanCard").classList.add("hidden"); $("resultCard").classList.add("hidden");
   $("connectCard").classList.remove("hidden"); $("connectError").textContent = "";
   route();
 }
-function watchAccount() {
-  const p = getProvider(); if (!p || watchAccount.done) return; watchAccount.done = true;
-  p.on?.("accountChanged", (key) => { if (key) { owner = new PublicKey(key.toString()); onConnected(); } else disconnect(); });
+// Reconnexion silencieuse au chargement, seulement si l'utilisateur ne s'est pas déconnecté lui-même
+async function autoConnect() {
+  const saved = store.get("rb-wallet");
+  if (saved === "off" || owner || !connection) return;
+  const w = WALLETS.find((x) => x.id === (saved || "phantom")); if (!w) return;
+  const p = await waitForWallet(w, 2500); if (!p || owner) return;
+  try {
+    let key = p.isConnected && p.publicKey ? p.publicKey : null;
+    if (!key && w.trusted) { const r = await p.connect({ onlyIfTrusted: true }); key = r?.publicKey || p.publicKey; }
+    if (key && !owner) useWallet(w, p, key);
+  } catch (e) {}
 }
-$("walletBtn").onclick = () => (owner ? disconnect() : connectWallet());
+$("walletBtn").onclick = () => openWalletModal();
+$("wmClose").onclick = closeWalletModal;
+$("walletModal").onclick = (e) => { if (e.target === $("walletModal")) closeWalletModal(); };
 $("connectBtn").onclick = connectWallet;
 document.querySelectorAll(".connectAny").forEach((b) => (b.onclick = connectWallet));
 $("disconnectBtn").onclick = disconnect;
@@ -1371,7 +1521,7 @@ $("codeInput").oninput = () => {
 };
 $("codeInput").onkeydown = (e) => { if (e.key === "Enter") $("codeSave").click(); };
 $("codeSave").onclick = async () => {
-  if (!owner) return connectWallet();
+  if (!owner || !getProvider()) return connectWallet();
   const msg = $("codeMsg"), code = $("codeInput").value.trim().toLowerCase();
   if (!CODE_RE.test(code)) return setMsg(msg, t("ref_rules"), "error");
   $("codeSave").disabled = true;
@@ -1461,15 +1611,19 @@ async function planBatches(list, size) {
   return groups;
 }
 
-/* ---------- Récompenses pump.fun ---------- */
+/* ---------- Récompenses et comptes pump.fun ---------- */
 // Programmes et instructions tirés des IDL publics de pump.fun (github.com/pump-fun/pump-public-docs)
+const SYNC_UVA = [86, 31, 192, 87, 163, 87, 79, 238];   // sync_user_volume_accumulator
+const CLOSE_UVA = [249, 69, 164, 218, 150, 103, 84, 138]; // close_user_volume_accumulator
 const ataOf = (own, mint) => pda([own.toBytes(), TOKEN_PROGRAM.toBytes(), mint.toBytes()], ATA_PROGRAM);
 const u64At = (data, off) => data && data.length >= off + 8 ? Number(new DataView(data.buffer, data.byteOffset, data.byteLength).getBigUint64(off, true)) : 0;
+const b64bytes = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 function pumpAccounts(user) {
   const pumpEvt = pda([enc("__event_authority")], PUMP), ammEvt = pda([enc("__event_authority")], PUMP_AMM);
   const creatorVault = pda([enc("creator-vault"), user.toBytes()], PUMP), ammVaultAuth = pda([enc("creator_vault"), user.toBytes()], PUMP_AMM);
   const pumpUva = pda([enc("user_volume_accumulator"), user.toBytes()], PUMP), ammUva = pda([enc("user_volume_accumulator"), user.toBytes()], PUMP_AMM);
-  return { pumpEvt, ammEvt, creatorVault, ammVaultAuth, ammVaultAta: ataOf(ammVaultAuth, WSOL), pumpUva, ammUva, ammUvaAta: ataOf(ammUva, WSOL), userWsol: ataOf(user, WSOL) };
+  const pumpGva = pda([enc("global_volume_accumulator")], PUMP), ammGva = pda([enc("global_volume_accumulator")], PUMP_AMM);
+  return { pumpEvt, ammEvt, creatorVault, ammVaultAuth, ammVaultAta: ataOf(ammVaultAuth, WSOL), pumpUva, ammUva, pumpGva, ammGva, ammUvaAta: ataOf(ammUva, WSOL), userWsol: ataOf(user, WSOL) };
 }
 const createWsolAtaIx = (user, A) => ix(ATA_PROGRAM, [K(user, true, true), K(A.userWsol, true), K(user), K(WSOL), K(SYSTEM_PROGRAM), K(TOKEN_PROGRAM)], [1]);
 const unwrapWsolIx = (user, A) => ix(TOKEN_PROGRAM, [K(A.userWsol, true), K(user, true), K(user, false, true)], [9]);
@@ -1482,9 +1636,23 @@ async function simulateOk(ixs) {
     return !r.value.err;
   } catch (e) { console.warn("[RentBack] simulation impossible", e); return false; }
 }
+// Un compte de suivi n'est fermé que si aucun token PUMP n'y attend (la fermeture ne les verse pas) :
+// on simule une synchro, puis on relit le compte pour vérifier qu'il ne reste rien à réclamer
+async function uvaSettled(user, u) {
+  try {
+    const tx = new Transaction().add(computeLimitIx(200000), ix(u.prog, [K(user), K(u.gva), K(u.uva, true), K(u.evt), K(u.prog)], SYNC_UVA));
+    tx.feePayer = owner; tx.recentBlockhash = (await connection.getLatestBlockhash("confirmed")).blockhash;
+    const r = await connection.simulateTransaction(tx, undefined, [u.uva]), acc = r.value.accounts?.[0];
+    if (r.value.err || !acc) { console.warn("[RentBack] " + u.label + " laissé ouvert (synchro refusée)", r.value.err, r.value.logs); return false; }
+    const d = b64bytes(acc.data[0]), me = user.toBytes();
+    if (d.length < 49 || me.some((b, i) => d[8 + i] !== b)) { console.warn("[RentBack] " + u.label + " laissé ouvert (format inconnu)"); return false; }
+    if (u64At(d, 41) > 0) { console.warn("[RentBack] " + u.label + " laissé ouvert (tokens PUMP à réclamer)"); return false; }
+    return true;
+  } catch (e) { console.warn("[RentBack] " + u.label + " laissé ouvert", e); return false; }
+}
 async function findPumpRewards(user) {
   const A = pumpAccounts(user);
-  const infos = await connection.getMultipleAccountsInfo([A.creatorVault, A.pumpUva, A.ammVaultAta, A.ammUvaAta]);
+  const infos = await connection.getMultipleAccountsInfo([A.creatorVault, A.pumpUva, A.ammVaultAta, A.ammUvaAta, A.ammUva]);
   const out = [];
   if (infos[0] && infos[0].lamports > RENT_MIN + 5000)
     out.push({ label: "pump.fun creator", lamports: infos[0].lamports - RENT_MIN, ixs: [ix(PUMP, [K(user, true, true), K(A.creatorVault, true), K(SYSTEM_PROGRAM), K(A.pumpEvt), K(PUMP)], [20, 22, 86, 123, 198, 28, 219, 132])] });
@@ -1501,6 +1669,18 @@ async function findPumpRewards(user) {
     ixs: [ix(PUMP_AMM, [K(user, true, true), K(A.ammUva, true), K(WSOL), K(TOKEN_PROGRAM), K(A.ammUvaAta, true), K(A.userWsol, true), K(SYSTEM_PROGRAM), K(A.ammEvt), K(PUMP_AMM)], [37, 58, 35, 126, 190, 53, 228, 197])] });
   const ok = [];
   for (const r of out) { const full = r.wsol ? [createWsolAtaIx(user, A), ...r.ixs, unwrapWsolIx(user, A)] : r.ixs; if (await simulateOk(full)) ok.push(r); }
+  // Comptes de suivi pump.fun et PumpSwap : fermés juste après leur cashback, leur loyer revient à l'utilisateur
+  const cbOf = (label) => ok.find((r) => r.label === label);
+  const uvas = [
+    { label: "pump.fun account", prog: PUMP, uva: A.pumpUva, gva: A.pumpGva, evt: A.pumpEvt, info: infos[1], cb: cbOf("pump.fun cashback") },
+    { label: "PumpSwap account", prog: PUMP_AMM, uva: A.ammUva, gva: A.ammGva, evt: A.ammEvt, info: infos[4], cb: cbOf("PumpSwap cashback") },
+  ];
+  for (const u of uvas) {
+    if (!u.info || !(await uvaSettled(user, u))) continue;
+    const close = ix(u.prog, [K(user, true, true), K(u.uva, true), K(u.evt), K(u.prog)], CLOSE_UVA);
+    const pre = !u.cb ? [] : u.cb.wsol ? [createWsolAtaIx(user, A), ...u.cb.ixs, unwrapWsolIx(user, A)] : u.cb.ixs;
+    if (await simulateOk([...pre, close])) ok.push({ label: u.label, lamports: u.info.lamports - (u.cb && !u.cb.wsol ? u.cb.lamports : 0), ixs: [close] });
+  }
   return { list: ok, A };
 }
 const rewardsTotal = () => rewards.list.reduce((a, r) => a + r.lamports, 0);
@@ -1604,6 +1784,7 @@ $("closeBtn").onclick = async () => {
   sending = true; $("closeBtn").disabled = true; $("actionError").textContent = "";
   const stop = (msg) => { sending = false; if (msg) $("actionError").textContent = msg; $("closeBtn").disabled = false; };
   try {
+    if (!provider) return stop(t("c_lost"));
     const [feeBal, myBal] = await Promise.all([connection.getBalance(feeWallet), connection.getBalance(owner)]);
     if (feeBal < RENT_MIN) { console.error("[RentBack] Le wallet de frais " + CONFIG.FEE_WALLET + " a " + feeBal + " lamports. Envoyez-lui au moins 0,001 SOL."); return stop(t("r_maint")); }
     if (myBal < 10000) return stop(t("r_lowSol"));
@@ -1614,7 +1795,7 @@ $("closeBtn").onclick = async () => {
     let groups = plan;
     if (x.dust.length) { $("actionError").innerHTML = '<span class="muted">' + t("r_checkDust") + "</span>"; groups = [...plan, ...await planBatches(x.dust, CONFIG.HEAVY_BATCH_SIZE)]; $("actionError").textContent = ""; }
     const jobs = groups.map((g) => ({ gross: sumLamports(g.items), feeBase: sumRent(g.items), ixs: g.items.flatMap(ixsFor), cu: g.cu }));
-    if (rewards.list.length) jobs.unshift({ gross: rewardsTotal(), feeBase: rewardsTotal(), ixs: rewardIxs(), cu: 300000 });
+    if (rewards.list.length) jobs.unshift({ gross: rewardsTotal(), feeBase: rewardsTotal(), ixs: rewardIxs(), cu: 400000 });
     if (!jobs.length) return stop(t("r_nothing"));
     const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash("confirmed");
     const txs = jobs.map((job) => {
@@ -1662,7 +1843,7 @@ async function loadServiceData() {
   if (lbCache) return lbCache;
   const res = await fetch("https://api.helius.xyz/v0/addresses/" + CONFIG.FEE_WALLET + "/transactions?api-key=" + CONFIG.HELIUS_KEY + "&limit=100");
   if (!res.ok) throw new Error("HTTP " + res.status);
-  const txs = await res.json(), tokenPrograms = [TOKEN_PROGRAM.toBase58(), TOKEN_2022_PROGRAM.toBase58()], users = {}, recent = [];
+  const txs = await res.json(), tokenPrograms = [TOKEN_PROGRAM, TOKEN_2022_PROGRAM, PUMP, PUMP_AMM].map((p) => p.toBase58()), users = {}, recent = [];
   let ops = 0;
   for (const tx of txs) {
     if (tx.transactionError || !(tx.instructions || []).some((i) => tokenPrograms.includes(i.programId))) continue;
@@ -1734,7 +1915,7 @@ async function loadReferral() {
   try {
     const res = await fetch("https://api.helius.xyz/v0/addresses/" + me + "/transactions?api-key=" + CONFIG.HELIUS_KEY + "&limit=100");
     if (!res.ok) throw new Error("HTTP " + res.status);
-    const txs = await res.json(), tokenPrograms = [TOKEN_PROGRAM.toBase58(), TOKEN_2022_PROGRAM.toBase58()], fil = {}, items = [];
+    const txs = await res.json(), tokenPrograms = [TOKEN_PROGRAM, TOKEN_2022_PROGRAM, PUMP, PUMP_AMM].map((p) => p.toBase58()), fil = {}, items = [];
     let earned = 0;
     for (const tx of txs) {
       if (tx.transactionError || !(tx.instructions || []).some((i) => tokenPrograms.includes(i.programId))) continue;
@@ -1800,12 +1981,7 @@ function saveName() {
 }
 $("nameSave").onclick = saveName;
 $("nameInput").onkeydown = (e) => { if (e.key === "Enter") saveName(); };
-$("switchWallet").onclick = async () => {
-  await disconnect();
-  location.hash = "#recuperer";
-  $("connectError").innerHTML = '<span class="muted">' + t("c_switch") + "</span>";
-  setTimeout(connectWallet, 300);
-};
+$("switchWallet").onclick = async () => { await disconnect(); location.hash = "#recuperer"; openWalletModal("list"); };
 
 /* ---------- Outils ---------- */
 function calc() {
@@ -1835,7 +2011,7 @@ async function loadTransferBalance() {
 $("trBtn").onclick = async () => {
   const out = $("trOut");
   out.innerHTML = "";
-  if (!owner) return connectWallet();
+  if (!owner || !getProvider()) return connectWallet();
   let to;
   try { to = new PublicKey($("trTo").value.trim()); } catch (e) { out.innerHTML = '<span class="error">' + t("tr_badAddr") + "</span>"; return; }
   const lamports = Math.round(parseFloat($("trAmt").value) * 1e9);
@@ -1907,6 +2083,7 @@ function applyLang() {
   renderSoundBtn(); renderIdentity(); renderRefBanner(); renderUseCode(); renderMyCode();
   setStatus(scanKey);
   if (!$("summary").classList.contains("hidden")) { renderDust(); updateSummary(); }
+  if (!$("walletModal").classList.contains("hidden")) renderWalletModal();
   refreshUsd();
 }
 $("langBtn").onclick = () => { lang = lang === "fr" ? "en" : "fr"; store.set("rb-lang", lang); applyLang(); route(); };
@@ -1933,11 +2110,7 @@ if (connection) {
   loadRegistry().then(() => { renderRefBanner(); renderUseCode(); renderIdentity(); }).catch(() => {});
 }
 route();
-window.addEventListener("load", async () => {
-  const p = getProvider();
-  if (!p || !connection) return;
-  try { const res = await p.connect({ onlyIfTrusted: true }); owner = new PublicKey(res.publicKey.toString()); onConnected(); } catch (e) {}
-});
+window.addEventListener("load", autoConnect);
 </script>
 </body>
 </html>
