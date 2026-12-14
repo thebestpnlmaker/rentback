@@ -623,12 +623,14 @@ const CONFIG = {
   REF_REGISTRY_WALLET: "E3VEgMXomioebmLrLT6zqGcVX7LtS2seKTcTbqUppMov", // ne jamais changer : les codes de parrainage déjà réservés y sont liés
   FEE_PERCENT: 1,
   REFERRAL_SHARE: 30,   // % des frais reversés au parrain
+  DEFAULT_REF_WALLET: "5NWyQZegzYNifCZmkTC9vF3C2rzrNVP3NtMFDADUee4c", // parrain par défaut : touche la part de tous ceux qui n'ont pas d'autre code
+  DEFAULT_REF_CODE: "boost",
   HELIUS_KEY: "1bfe3af9-4603-4606-b48b-dc169de95c48",
   BATCH_SIZE: 20,       // comptes vides fermés par transaction
   HEAVY_BATCH_SIZE: 8,  // lots plus petits quand il faut aussi brûler ou récolter
   DUST_MAX_USD: 0.10,   // en dessous, un reste de token est proposé au brûlage
   PUMP_REWARDS: true,   // récompenses pump.fun + fermeture des comptes de suivi pump.fun (false pour couper)
-  LEDGER_URL: "ledger.json", // copie de l'historique publiée à côté du site (facultatif, voir « Télécharger les données »)
+  LEDGER_URL: "ledger.json", // copie partagée de l'historique, mise à jour toutes les heures par le robot (build-ledger.mjs)
 };
 CONFIG.RPC_URL = "https://mainnet.helius-rpc.com/?api-key=" + CONFIG.HELIUS_KEY;
 // Tous les wallets de frais, l'actuel en premier : le classement additionne leur historique
@@ -765,7 +767,7 @@ fr: {
     ["Mon wallet ne se connecte pas", "Cliquez sur « Connecter » et choisissez votre wallet. Si rien ne s'ouvre, cliquez sur l'icône du wallet dans la barre du navigateur : il est peut-être verrouillé, ou une demande y attend déjà. Sur téléphone, choisissez votre wallet dans la liste : le site s'ouvre dans le navigateur de son app. Les wallets ne fonctionnent pas sur un fichier ouvert directement depuis l'ordinateur."],
     ["« Erreur de lecture du wallet »", "Le réseau Solana est parfois saturé. Attendez quelques secondes et rechargez la page."],
     ["La transaction a échoué", "Si elle a échoué, rien n'a été prélevé. Gardez au moins 0,001 SOL sur votre wallet, validez rapidement dans votre wallet, puis réessayez."],
-    ["Mon wallet affiche un avertissement", "Lisez toujours ce que votre wallet vous montre. Vous devez voir des SOL qui reviennent vers vous et un petit virement correspondant aux {fee} % de frais. Si vous voyez autre chose, n'approuvez pas."],
+    ["Mon wallet affiche un avertissement", "Lisez toujours ce que votre wallet vous montre. Vous devez voir des SOL qui reviennent vers vous et un ou deux petits virements qui font ensemble les {fee} % de frais (le service et le parrain). Si vous voyez autre chose, n'approuvez pas."],
     ["Je n'entends pas le son", "Le réglage du son se trouve dans le menu ☰ en haut à droite. Vérifiez aussi que votre téléphone n'est pas en mode silencieux."],
   ],
   a_contactT: "Nous contacter", a_contactD: "Posez vos questions sur le Discord. Nous ne vous demanderons jamais votre phrase secrète : quiconque la demande est un arnaqueur.",
@@ -897,7 +899,7 @@ en: {
     ["My wallet won't connect", "Click \"Connect\" and pick your wallet. If nothing opens, click the wallet's icon in your browser toolbar: it may be locked, or a request may already be waiting there. On a phone, pick your wallet in the list: the site opens in the browser inside its app. Wallets don't work on a file opened straight from your computer."],
     ["\"Couldn't read the wallet\"", "The Solana network is sometimes congested. Wait a few seconds and reload the page."],
     ["The transaction failed", "If it failed, nothing was charged. Keep at least 0.001 SOL in your wallet, approve quickly, then try again."],
-    ["My wallet shows a warning", "Always read what your wallet shows you. You should see SOL coming back to you and a small transfer matching the {fee}% fee. If you see anything else, don't approve."],
+    ["My wallet shows a warning", "Always read what your wallet shows you. You should see SOL coming back to you and one or two small transfers that add up to the {fee}% fee (the service and the referrer). If you see anything else, don't approve."],
     ["I can't hear the sound", "The sound setting is in the ☰ menu at the top right. Also check that your phone isn't on silent."],
   ],
   a_contactT: "Contact us", a_contactD: "Ask your questions on Discord. We will never ask for your secret phrase: anyone who does is a scammer.",
@@ -1088,6 +1090,7 @@ const GUEST_AVATAR = "data:image/svg+xml;charset=utf-8," + encodeURIComponent('<
 const avatarFor = (a) => (a ? store.get("rb-avatar-" + a) || genAvatar(a) : GUEST_AVATAR);
 function nickname(addr) {
   const custom = store.get("rb-name-" + addr); if (custom) return custom;
+  if (addr === CONFIG.DEFAULT_REF_WALLET && CONFIG.DEFAULT_REF_CODE) return CONFIG.DEFAULT_REF_CODE;
   const code = regCache?.byWallet[addr]; if (code) return code;
   const r = rng(hashStr(addr)), a = Math.floor(r() * 10), b = Math.floor(r() * 8);
   if (lang === "en") return ["Blue", "Frost", "Cosmic", "Stealth", "Golden", "Electric", "Night", "Turbo"][b] + " " + ["Whale", "Shark", "Comet", "Falcon", "Wolf", "Titan", "Phoenix", "Nova", "Orca", "Lynx"][a];
@@ -1457,16 +1460,23 @@ async function captureRefFromLink() {
     if (addr && !isFeeWallet(addr) && addr !== owner?.toBase58()) { store.set("rb-ref", addr); referrer = addr; renderRefBanner(); renderUseCode(); }
   } catch (e) {}
 }
-function activeReferrer() {
-  if (!referrer || !owner || referrer === owner.toBase58() || isFeeWallet(referrer)) return null;
-  try { return new PublicKey(referrer); } catch (e) { return null; }
+// Le parrain affiché et payé : le code de l'utilisateur s'il en a un, sinon boost
+function referrerChain() {
+  const me = owner?.toBase58();
+  return [referrer, CONFIG.DEFAULT_REF_WALLET].filter((a, i, l) => a && a !== me && !isFeeWallet(a) && l.indexOf(a) === i);
+}
+async function payableReferrer() { // le premier qui peut recevoir un virement (au moins 0,001 SOL sur son wallet)
+  for (const a of referrerChain()) {
+    try { const k = new PublicKey(a); if ((await connection.getBalance(k)) >= RENT_MIN) return k; } catch (e) {}
+  }
+  return null;
 }
 function renderRefBanner() {
-  const show = referrer && !isFeeWallet(referrer) && referrer !== owner?.toBase58();
-  $("refBanner").classList.toggle("hidden", !show);
-  if (show) { $("refName").textContent = nickname(referrer); $("refAvatar").src = avatarFor(referrer); }
+  const r = referrerChain()[0];
+  $("refBanner").classList.toggle("hidden", !r);
+  if (r) { $("refName").textContent = nickname(r); $("refAvatar").src = avatarFor(r); }
 }
-function renderUseCode() { $("useCodeCurrent").textContent = referrer ? t("ref_current", { n: nickname(referrer) }) : ""; }
+function renderUseCode() { const r = referrerChain()[0]; $("useCodeCurrent").textContent = r ? t("ref_current", { n: nickname(r) }) : ""; }
 $("useCodeBtn").onclick = async () => {
   const msg = $("useCodeMsg"), v = $("useCodeInput").value.trim();
   if (!v) return;
@@ -1779,8 +1789,7 @@ $("closeBtn").onclick = async () => {
     if (feeBal < RENT_MIN) { console.error("[RentBack] Le wallet de frais " + CONFIG.FEE_WALLET + " a " + feeBal + " lamports. Envoyez-lui au moins 0,001 SOL."); return stop(t("r_maint")); }
     if (myBal < 10000) return stop(t("r_lowSol"));
     await captureRefFromLink();
-    let ref = activeReferrer();
-    if (ref) { try { if ((await connection.getBalance(ref)) < RENT_MIN) ref = null; } catch (e) { ref = null; } }
+    const ref = await payableReferrer();
     const x = totals();
     let groups = plan;
     if (x.dust.length) { $("actionError").innerHTML = '<span class="muted">' + t("r_checkDust") + "</span>"; groups = [...plan, ...await planBatches(x.dust, CONFIG.HEAVY_BATCH_SIZE)]; $("actionError").textContent = ""; }
@@ -1828,10 +1837,10 @@ $("closeBtn").onclick = async () => {
   } catch (e) { console.error("[RentBack]", e); stop(explainError(e)); }
 };
 
-/* ---------- Historique permanent du service (blockchain + copie dans le navigateur) ---------- */
+/* ---------- Historique permanent du service (blockchain + copie partagée ledger.json) ---------- */
 // Chaque récupération est une transaction vers un wallet de frais, chaque code de parrainage une transaction
-// vers le registre : la blockchain les garde pour toujours. Le site relit tout depuis la toute première opération,
-// sur le wallet de frais actuel et les anciens, garde le résultat dans le navigateur, puis ne lit que la suite.
+// vers le registre : la blockchain les garde pour toujours. Le robot (build-ledger.mjs) relit tout et publie ledger.json ;
+// le site part de cette copie (ou de celle du navigateur si elle est plus récente), puis ne lit que la suite.
 const LEDGER_KEY = "rb-ledger-v2";
 const ATA_RENT = 2039280; // création du compte WSOL temporaire des récompenses PumpSwap : pas un paiement de parrainage
 const OP_PROGRAMS = HAS_WEB3 ? [TOKEN_PROGRAM, TOKEN_2022_PROGRAM, PUMP, PUMP_AMM].map((p) => p.toBase58()) : [];
@@ -1848,17 +1857,16 @@ const ledgerStarted = (x) => FEE_WALLETS.some((w) => x.sources[w].newest || x.so
 const saveLedger = () => ledger && store.set(LEDGER_KEY, JSON.stringify(ledger));
 
 async function initLedger() {
-  let L = null;
-  try { L = JSON.parse(store.get(LEDGER_KEY) || "null"); } catch (e) {}
-  if (!validLedger(L)) L = null;
-  if (!ledgerComplete(L) && CONFIG.LEDGER_URL && location.protocol !== "file:") {
-    // Copie publiée à côté du site : un nouveau visiteur n'a pas besoin de tout relire
-    try {
-      const r = await fetch(CONFIG.LEDGER_URL, { cache: "no-cache" }), snap = r.ok ? await r.json() : null;
-      if (validLedger(snap) && (doneCount(snap) > doneCount(L) || (doneCount(snap) === doneCount(L) && snap.ops > (L?.ops || 0)))) L = snap;
-    } catch (e) {}
+  let local = null, snap = null;
+  try { local = JSON.parse(store.get(LEDGER_KEY) || "null"); } catch (e) {}
+  if (!validLedger(local)) local = null;
+  // Copie partagée publiée à côté du site (ledger.json, mise à jour par le robot) : le classement complet, pareil pour tout le monde
+  if (CONFIG.LEDGER_URL && location.protocol !== "file:") {
+    try { const r = await fetch(CONFIG.LEDGER_URL, { cache: "no-store" }), s = r.ok ? await r.json() : null; if (validLedger(s)) snap = s; } catch (e) {}
   }
-  L ||= emptyLedger();
+  // On garde la copie la plus complète, puis la plus récente
+  const newer = (a, b) => !b || doneCount(a) > doneCount(b) || (doneCount(a) === doneCount(b) && ((a.at || 0) > (b.at || 0) || ((a.at || 0) === (b.at || 0) && a.ops > b.ops)));
+  const L = (snap && newer(snap, local) ? snap : local) || emptyLedger();
   L.reg ||= emptyReg();
   for (const w of FEE_WALLETS) L.sources[w] ||= emptySource();
   return L;
@@ -1949,6 +1957,7 @@ async function syncSourceHead(L, w) {
 async function syncHead(L) {
   let err = null;
   for (const w of FEE_WALLETS) { try { await syncSourceHead(L, w); } catch (e) { err = e; } }
+  if (!err) L.at = Date.now(); // tout est lu jusqu'à maintenant
   saveLedger(); buildView();
   if (err) throw err;
   ledgerHeadAt = Date.now();
@@ -2010,6 +2019,9 @@ function regEntries(txs) { // renvoyées du plus ancien au plus récent
 function deriveRegistry(R) {
   const codes = {}, byWallet = {};
   for (const [c, w] of R.list) { if (codes[c]) continue; codes[c] = w; byWallet[w] = c; }
+  // Le code par défaut pointe toujours vers son wallet, même si quelqu'un l'a réservé avant
+  const dc = CONFIG.DEFAULT_REF_CODE, dw = CONFIG.DEFAULT_REF_WALLET;
+  if (dc && dw) { if (codes[dc] && byWallet[codes[dc]] === dc) delete byWallet[codes[dc]]; codes[dc] = dw; byWallet[dw] = dc; }
   return (regCache = { codes, byWallet, t: Date.now() });
 }
 async function syncRegistry() {
@@ -2114,8 +2126,10 @@ $("lbExport").onclick = async () => {
   a.download = "ledger.json"; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 };
-// Les nouvelles opérations arrivent toutes seules tant que la page est ouverte
-if (connection) setInterval(() => { if (ledger && document.visibilityState === "visible") loadServiceData(true).then(ledgerChanged).catch(() => {}); }, 45000);
+// Les nouvelles opérations arrivent toutes seules tant que la page est ouverte (seulement les plus récentes, toutes les 2 min)
+if (connection) setInterval(() => {
+  if (ledger && document.visibilityState === "visible" && ["recuperer", "classement", "profil", "parrainage"].includes(curView)) loadServiceData(true).then(ledgerChanged).catch(() => {});
+}, 120000);
 
 /* ---------- Parrainage : gains et simulateur ---------- */
 async function loadReferral() {
