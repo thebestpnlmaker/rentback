@@ -1465,9 +1465,13 @@ function referrerChain() {
   const me = owner?.toBase58();
   return [referrer, CONFIG.DEFAULT_REF_WALLET].filter((a, i, l) => a && a !== me && !isFeeWallet(a) && l.indexOf(a) === i);
 }
-async function payableReferrer() { // le premier qui peut recevoir un virement (au moins 0,001 SOL sur son wallet)
+// Le premier parrain qui peut recevoir un virement : un vrai wallet (pas un programme ni un compte de token) avec au moins 0,001 SOL
+async function payableReferrer() {
   for (const a of referrerChain()) {
-    try { const k = new PublicKey(a); if ((await connection.getBalance(k)) >= RENT_MIN) return k; } catch (e) {}
+    try {
+      const k = new PublicKey(a), info = await connection.getAccountInfo(k);
+      if (info && !info.executable && info.owner.equals(SYSTEM_PROGRAM) && info.lamports >= RENT_MIN) return k;
+    } catch (e) {}
   }
   return null;
 }
@@ -1684,6 +1688,7 @@ async function findPumpRewards(user) {
   return { list: ok, A };
 }
 const rewardsTotal = () => rewards.list.reduce((a, r) => a + r.lamports, 0);
+const rewardsFeeBase = () => rewards.list.reduce((a, r) => a + (r.feeBase ?? r.lamports), 0); // base des frais : le WSOL lui-même reste sans frais
 function rewardIxs() {
   const A = rewards.A, needWsol = rewards.list.some((r) => r.wsol), list = [];
   if (needWsol) list.push(createWsolAtaIx(owner, A));
@@ -1728,7 +1733,7 @@ function setStatus(k) { scanKey = k; $("scanStatus").textContent = k ? t(k) : ""
 function totals() {
   const dust = $("dustToggle").checked ? dustList.filter((d) => d.selected) : [], rw = rewardsTotal();
   const gross = sumLamports(accounts) + sumLamports(dust) + rw;
-  const fee = plan.reduce((s, g) => s + feeOf(sumRent(g.items)), 0) + feeOf(sumRent(dust)) + feeOf(rw);
+  const fee = plan.reduce((s, g) => s + feeOf(sumRent(g.items)), 0) + feeOf(sumRent(dust)) + feeOf(rewardsFeeBase());
   return { gross, fee, net: gross - fee, rw, dust };
 }
 function updateSummary() {
@@ -1758,7 +1763,12 @@ async function scan() {
   catch (e) { setStatus("st_readErr"); return; }
   try { rewards = CONFIG.PUMP_REWARDS ? await findPumpRewards(owner) : { list: [], A: null }; } catch (e) { console.warn("[RentBack] pump.fun", e); rewards = { list: [], A: null }; }
   let list = found.closable;
-  if (rewards.list.some((r) => r.wsol)) list = list.filter((a) => !a.pubkey.equals(rewards.A.userWsol)); // fermé par la transaction des récompenses
+  // Le compte WSOL est fermé par la transaction des récompenses : il passe dans les récompenses, son loyer est compté et soumis aux frais
+  if (rewards.list.some((r) => r.wsol)) {
+    const w = list.find((a) => a.pubkey.equals(rewards.A.userWsol));
+    list = list.filter((a) => a !== w);
+    if (w) rewards.list.push({ label: "WSOL", lamports: w.lamports, feeBase: w.rent, ixs: [] });
+  }
   const light = list.filter((a) => !a.withheld), heavy = list.filter((a) => a.withheld), canSim = bal >= 10000;
   setStatus("st_check");
   plan = canSim ? [...await planBatches(light, CONFIG.BATCH_SIZE), ...await planBatches(heavy, CONFIG.HEAVY_BATCH_SIZE)]
@@ -1794,7 +1804,7 @@ $("closeBtn").onclick = async () => {
     let groups = plan;
     if (x.dust.length) { $("actionError").innerHTML = '<span class="muted">' + t("r_checkDust") + "</span>"; groups = [...plan, ...await planBatches(x.dust, CONFIG.HEAVY_BATCH_SIZE)]; $("actionError").textContent = ""; }
     const jobs = groups.map((g) => ({ gross: sumLamports(g.items), feeBase: sumRent(g.items), ixs: g.items.flatMap(ixsFor), cu: g.cu }));
-    if (rewards.list.length) jobs.unshift({ gross: rewardsTotal(), feeBase: rewardsTotal(), ixs: rewardIxs(), cu: 400000 });
+    if (rewards.list.length) jobs.unshift({ gross: rewardsTotal(), feeBase: rewardsFeeBase(), ixs: rewardIxs(), cu: 400000 });
     if (!jobs.length) return stop(t("r_nothing"));
     const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash("confirmed");
     const txs = jobs.map((job) => {
