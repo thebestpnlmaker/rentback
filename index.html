@@ -618,12 +618,12 @@
 <script>
 /* ============ CONFIGURATION ============ */
 const CONFIG = {
-  FEE_WALLET: "76eqp6YxqSmfK1Zm1DNonScGGKeTQ88vuNm3UGyC4yBg",   // reçoit les frais
-  OLD_FEE_WALLETS: ["E3VEgMXomioebmLrLT6zqGcVX7LtS2seKTcTbqUppMov"], // anciens wallets de frais : leur historique reste dans le classement
+  FEE_WALLET: "5NWyQZegzYNifCZmkTC9vF3C2rzrNVP3NtMFDADUee4c",   // reçoit les frais
+  OLD_FEE_WALLETS: ["76eqp6YxqSmfK1Zm1DNonScGGKeTQ88vuNm3UGyC4yBg", "E3VEgMXomioebmLrLT6zqGcVX7LtS2seKTcTbqUppMov"], // anciens wallets de frais : leur historique reste dans le classement
   REF_REGISTRY_WALLET: "E3VEgMXomioebmLrLT6zqGcVX7LtS2seKTcTbqUppMov", // ne jamais changer : les codes de parrainage déjà réservés y sont liés
   FEE_PERCENT: 1,
-  REFERRAL_SHARE: 30,   // % des frais reversés au parrain
-  DEFAULT_REF_WALLET: "5NWyQZegzYNifCZmkTC9vF3C2rzrNVP3NtMFDADUee4c", // parrain par défaut : touche la part de tous ceux qui n'ont pas d'autre code
+  REFERRAL_SHARE: 30,   // % des frais reversés au parrain (seulement si l'utilisateur a le code de quelqu'un d'autre)
+  DEFAULT_REF_WALLET: "5NWyQZegzYNifCZmkTC9vF3C2rzrNVP3NtMFDADUee4c", // = wallet de frais : sans autre code, il touche 100 % des frais. Le code « boost » reste à lui
   DEFAULT_REF_CODE: "boost",
   HELIUS_KEY: "1bfe3af9-4603-4606-b48b-dc169de95c48",
   BATCH_SIZE: 20,       // comptes vides fermés par transaction
@@ -1920,10 +1920,13 @@ async function walkHistory(address, { before = null, until = null, maxPages = In
 function parseOp(tx, feeAddr) {
   if (tx.transactionError || !(tx.instructions || []).some((i) => OP_PROGRAMS.includes(i.programId))) return null;
   const nt = tx.nativeTransfers || [];
-  const pay = nt.find((x) => x.toUserAccount === feeAddr && !isFeeWallet(x.fromUserAccount));
-  if (!pay) return null;
+  // Une transaction peut payer deux wallets de frais (avant : 76eq… pour le service + 5NWy… comme parrain par défaut).
+  // Elle n'est comptée qu'une fois, chez le wallet de frais qui a reçu le plus
+  const pay = nt.filter((x) => isFeeWallet(x.toUserAccount) && !isFeeWallet(x.fromUserAccount))
+    .sort((a, b) => b.amount - a.amount || (a.toUserAccount < b.toUserAccount ? -1 : 1))[0];
+  if (!pay || pay.toUserAccount !== feeAddr) return null;
   const user = pay.fromUserAccount;
-  const cands = nt.filter((x) => x.fromUserAccount === user && !isFeeWallet(x.toUserAccount) && x.toUserAccount !== user && x.amount <= pay.amount);
+  const cands = nt.filter((x) => x.fromUserAccount === user && x.toUserAccount !== feeAddr && x.toUserAccount !== user && x.amount <= pay.amount);
   const refT = cands.find((x) => Math.abs(x.amount - (x.amount + pay.amount) * CONFIG.REFERRAL_SHARE / 100) < 1)
     || cands.filter((x) => x.amount !== ATA_RENT).sort((a, b) => b.amount - a.amount)[0];
   const toRef = refT ? refT.amount : 0, fee = pay.amount + toRef;
