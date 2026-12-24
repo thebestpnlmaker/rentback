@@ -351,7 +351,6 @@
     <a href="#infos" data-view="infos"><svg class="i"><use href="#ic-info"/></svg><span data-i="nav_infos"></span></a>
     <a href="#blog" data-view="blog"><svg class="i"><use href="#ic-news"/></svg><span data-i="nav_blog"></span></a>
     <a href="#aide" data-view="aide"><svg class="i"><use href="#ic-help"/></svg><span data-i="nav_aide"></span></a>
-    <a href="#admin" data-view="admin" id="adminMenu" class="hidden"><svg class="i"><use href="#ic-shield"/></svg><span>Admin</span></a>
   </nav>
   <button class="dtoggle" id="soundBtn"></button>
   <div class="dfoot"><span class="dot"></span><span data-i="foot"></span></div>
@@ -470,13 +469,6 @@
         <div class="stat"><div class="k" data-i="p_ops"></div><div class="v" id="pOps"><span class="sk"></span></div></div>
         <div class="stat"><div class="k" data-i="p_total"></div><div class="v" id="pTotal"><span class="sk"></span></div></div>
         <div class="stat"><div class="k" data-i="p_rank"></div><div class="v" id="pRank"><span class="sk"></span></div></div>
-      </div>
-      <div class="card">
-        <h3 data-i="central_title"></h3>
-        <p class="muted" data-i="central_notice"></p>
-        <button class="btn small" id="centralSave" data-i="central_save"></button>
-        <button class="btn ghost small" id="centralDelete" data-i="central_delete"></button>
-        <p id="centralStatus" role="status" class="muted"></p>
       </div>
       <p class="muted" data-i="p_note"></p>
       <button class="btn ghost small" id="disconnectBtn" data-i="p_disconnect"></button>
@@ -631,22 +623,11 @@
     <div id="faqAide"></div>
     <div class="card" style="margin-top:16px"><h3 data-i="a_contactT"></h3><p class="muted" style="margin:0" data-i="a_contactD"></p></div>
   </section>
-  <section data-section="admin" class="hidden">
-    <h1>Admin</h1>
-    <p class="sub" data-i="admin_notice"></p>
-    <div class="card"><button class="btn small" id="adminAuth" data-i="admin_auth"></button> <button class="btn ghost small hidden" id="adminRefresh" data-i="lb_refresh"></button><p id="adminStatus" role="status" class="muted"></p></div>
-    <div id="adminData" class="hidden">
-      <div class="grid"><div class="stat"><div class="k" data-i="admin_count"></div><div class="v" id="adminCount">0</div></div></div>
-      <div class="card" style="overflow-x:auto"><table><thead><tr><th>Wallet</th><th data-i="admin_name"></th><th data-i="admin_first"></th><th data-i="admin_last"></th></tr></thead><tbody id="adminRows"></tbody></table></div>
-      <div class="actions"><button class="btn ghost small" id="adminPrev">←</button><span id="adminPage" class="muted"></span><button class="btn ghost small" id="adminNext">→</button></div>
-    </div>
-  </section>
 </main>
 
 <script>
 /* ============ CONFIGURATION ============ */
 const CONFIG = {
-  SUPABASE_URL: "https://VOTRE-PROJET.supabase.co", // remplacer par Project URL Supabase
   FEE_WALLET: "5NWyQZegzYNifCZmkTC9vF3C2rzrNVP3NtMFDADUee4c",   // reçoit les frais
   OLD_FEE_WALLETS: ["76eqp6YxqSmfK1Zm1DNonScGGKeTQ88vuNm3UGyC4yBg", "E3VEgMXomioebmLrLT6zqGcVX7LtS2seKTcTbqUppMov"], // anciens wallets de frais : leur historique reste dans le classement
   REF_REGISTRY_WALLET: "E3VEgMXomioebmLrLT6zqGcVX7LtS2seKTcTbqUppMov", // ne jamais changer : les codes de parrainage déjà réservés y sont liés
@@ -1216,7 +1197,7 @@ $("vaultChest").addEventListener("click", () => {
 });
 
 /* ---------- Navigation et menu ---------- */
-const VIEWS = ["admin", "recuperer", "profil", "classement", "parrainage", "outils", "swap", "transferer", "infos", "blog", "aide"];
+const VIEWS = ["recuperer", "profil", "classement", "parrainage", "outils", "swap", "transferer", "infos", "blog", "aide"];
 function route() {
   const h = location.hash.slice(1);
   const v = h === "admin" && owner?.toBase58() !== CONFIG.FEE_WALLET ? "recuperer" : h === "code" ? "parrainage" : VIEWS.includes(h) ? h : "recuperer";
@@ -1407,7 +1388,6 @@ function bindProvider(p) {
 }
 function renderIdentity() {
   const a = owner?.toBase58();
-  $("adminMenu").classList.toggle("hidden", a !== CONFIG.FEE_WALLET);
   $("walletBtn").innerHTML = a ? '<img class="avatar" width="26" height="26" alt="" src="' + avatarFor(a) + '"><span class="long">' + short(a) + "</span>"
     : '<svg class="i"><use href="#ic-wallet"/></svg><span>' + t("w_connect") + "</span>";
   $("walletBtn").classList.toggle("cta", !a);
@@ -1421,7 +1401,6 @@ function renderIdentity() {
   }
 }
 function onConnected() {
-  centralReset();
   if (curView === "admin" && owner?.toBase58() !== CONFIG.FEE_WALLET) { location.hash = "#recuperer"; route(); }
   renderIdentity(); renderRefBanner(); captureRefFromLink();
   $("connectCard").classList.add("hidden");
@@ -1432,7 +1411,6 @@ function onConnected() {
 }
 async function disconnect() {
   const p = wallet;
-  centralReset();
   wallet = null; walletDef = null; owner = null; renderIdentity(); route(); store.set("rb-wallet", "off");
   try { await p?.disconnect(); } catch (e) {}
   owner = null; accounts = []; plan = []; dustList = [];
@@ -2341,72 +2319,8 @@ function applyLang() {
 $("langBtn").onclick = () => { lang = lang === "fr" ? "en" : "fr"; store.set("rb-lang", lang); applyLang(); route(); };
 
 
-/* ---------- Central storage: opt-in public profile only ---------- */
-Object.assign(I18N.fr, {
- central_title:"Profil centralisé (facultatif)", central_notice:"En signant, vous acceptez d’enregistrer votre adresse publique et votre pseudo auprès de RentBack. L’administrateur peut les consulter avec vos dates d’inscription et de mise à jour. Vous pouvez supprimer ce profil ici. Aucune clé privée ni phrase de récupération n’est demandée.", central_save:"Enregistrer mon profil", central_delete:"Supprimer mon profil", admin_notice:"Accès réservé au wallet de frais actuel. Une signature de message, sans transaction ni paiement, est nécessaire.", admin_auth:"Vérifier mon wallet", admin_count:"Profils enregistrés", admin_name:"Pseudo", admin_first:"Inscription", admin_last:"Mise à jour"
-});
-Object.assign(I18N.en, {
- central_title:"Central profile (optional)", central_notice:"By signing, you agree to store your public address and nickname with RentBack. The administrator can view them and your registration and update dates. You can delete this profile here. No private key or recovery phrase is requested.", central_save:"Save my profile", central_delete:"Delete my profile", admin_notice:"Restricted to the current fee wallet. Message signature required; no transaction or payment.", admin_auth:"Verify my wallet", admin_count:"Registered profiles", admin_name:"Nickname", admin_first:"Registered", admin_last:"Updated"
-});
-let centralToken = null, centralEpoch = 0, centralPage = 0, centralTimer = null;
-const centralText = (fr,en) => lang === "fr" ? fr : en;
-function centralReset() {
-  clearTimeout(centralTimer); centralTimer = null;
-  const old = centralToken; centralToken = null; centralEpoch++; centralPage = 0;
-  $("adminData").classList.add("hidden"); $("adminRefresh").classList.add("hidden");
-  $("adminRows").replaceChildren(); $("adminStatus").textContent = ""; $("centralStatus").textContent = "";
-  if (old) centralApi("/logout", {}, old).catch(()=>{});
-}
-async function centralApi(path, body, token) {
-  if(CONFIG.SUPABASE_URL.includes("VOTRE-PROJET")) throw new Error(centralText("Supabase non configuré : renseignez SUPABASE_URL.", "Supabase not configured: set SUPABASE_URL."));
-  const [action, query] = path.slice(1).split("?");
-  const payload = {action, ...(body || {}), ...(action === "admin" ? {offset:Number(new URLSearchParams(query).get("offset") || 0)} : {})};
-  const res = await fetch(CONFIG.SUPABASE_URL.replace(/\/$/, "")+"/functions/v1/rentback", {method:"POST",cache:"no-store",headers:{"Content-Type":"application/json",...(token?{"Authorization":"Bearer "+token}:{})},body:JSON.stringify(payload)});
-  const data=await res.json(); if(!res.ok) throw new Error(data.error || "API error"); return data;
-}
-async function centralSign(purpose) {
-  const addr=owner?.toBase58(), p=getProvider(), epoch=centralEpoch;
-  if(!addr || !p?.signMessage) throw new Error(centralText("Wallet compatible avec la signature requis.","A wallet supporting message signing is required."));
-  const name=purpose==="save"?String(nickname(addr)).slice(0,20):"";
-  const c=await centralApi("/challenge",{address:addr,purpose,name});
-  if(epoch!==centralEpoch || addr!==owner?.toBase58()) throw new Error("Wallet changed");
-  const signed=await p.signMessage(new TextEncoder().encode(c.message),"utf8");
-  if(epoch!==centralEpoch || addr!==owner?.toBase58()) throw new Error("Wallet changed");
-  const raw=signed.signature || signed;
-  if(!(raw instanceof Uint8Array) || raw.length!==64) throw new Error("Invalid wallet signature");
-  const r=await centralApi("/verify",{nonce:c.nonce,signature:Array.from(raw)});
-  if(epoch!==centralEpoch || addr!==owner?.toBase58()) {if(r.token) centralApi("/logout",{},r.token).catch(()=>{}); throw new Error("Wallet changed");}
-  return r;
-}
-async function centralProfile(purpose,button) {
-  button.disabled=true; const epoch=centralEpoch;
-  try { await centralSign(purpose); if(epoch===centralEpoch) $("centralStatus").textContent=purpose==="save"?centralText("Profil enregistré.","Profile saved."):centralText("Profil supprimé.","Profile deleted."); }
-  catch(e){if(epoch===centralEpoch) $("centralStatus").textContent=e.message;}
-  finally {button.disabled=false;}
-}
-$("centralSave").onclick=()=>centralProfile("save",$("centralSave"));
-$("centralDelete").onclick=()=>centralProfile("delete",$("centralDelete"));
-async function loadAdmin(){
-  if(!centralToken || owner?.toBase58()!==CONFIG.FEE_WALLET) return;
-  const epoch=centralEpoch, token=centralToken;
-  try {
-    const data=await centralApi("/admin?offset="+(centralPage*50),undefined,token);
-    if(epoch!==centralEpoch || token!==centralToken) return;
-    $("adminCount").textContent=data.total; $("adminRows").replaceChildren();
-    for(const u of data.users){const tr=document.createElement("tr"); for(const value of [u.address,u.name,u.first_seen,u.last_seen]){const td=document.createElement("td");td.textContent=value;tr.appendChild(td);}$("adminRows").appendChild(tr);}
-    $("adminPage").textContent=(centralPage+1)+" / "+Math.max(1,Math.ceil(data.total/50));
-    $("adminPrev").disabled=centralPage===0; $("adminNext").disabled=(centralPage+1)*50>=data.total;
-    $("adminData").classList.remove("hidden"); $("adminRefresh").classList.remove("hidden"); $("adminStatus").textContent="";
-  }catch(e){if(epoch===centralEpoch){centralReset();$("adminStatus").textContent=e.message;}}
-}
-$("adminAuth").onclick=async()=>{if(owner?.toBase58()!==CONFIG.FEE_WALLET)return;const b=$("adminAuth"),epoch=centralEpoch;b.disabled=true;try{const r=await centralSign("admin");if(epoch!==centralEpoch)return;const previous=centralToken;centralToken=r.token;if(previous)centralApi("/logout",{},previous).catch(()=>{});clearTimeout(centralTimer);centralTimer=setTimeout(()=>{centralReset();$("adminStatus").textContent=centralText("Session expirée. Reconnectez-vous.","Session expired. Authenticate again.");},Math.max(0,(r.expiresIn||600)*1000-1000));centralPage=0;await loadAdmin();}catch(e){if(epoch===centralEpoch)$("adminStatus").textContent=e.message;}finally{b.disabled=false;}};
-$("adminRefresh").onclick=loadAdmin;
-$("adminPrev").onclick=()=>{if(centralPage>0){centralPage--;loadAdmin();}};
-$("adminNext").onclick=()=>{centralPage++;loadAdmin();};
-
 /* ---------- Démarrage ---------- */
 function onView(v) {
-  if (v === "admin" && centralToken) loadAdmin();
   if (v === "swap") loadSwap();
   if (v === "blog") renderBlogList();
   if (v === "parrainage") loadReferral();
@@ -2430,7 +2344,6 @@ route();
 window.addEventListener("load", autoConnect);
 </script>
 
-<style>#adminMenu, section:has(#adminAuth), .card:has(#centralSave) { display: none !important; }</style>
 <script src="admin.js"></script>
 <script src="admin-stats.js"></script>
 </body>
