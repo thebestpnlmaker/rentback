@@ -1,29 +1,360 @@
 name: Classement RentBack
+
 on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/**"]
   schedule:
-    - cron: "17 * * * *"   # toutes les heures
-  workflow_dispatch:        # bouton « Run workflow » pour le lancer à la main
+    - cron: "17 * * * *"
+  workflow_dispatch:
+    inputs:
+      full:
+        description: "Tout relire depuis le début"
+        type: boolean
+        default: false
+
 permissions:
   contents: write
+  pages: write
+
 concurrency:
   group: ledger
+  cancel-in-progress: false
+
 jobs:
   ledger:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install --no-save @solana/web3.js@1
-      - run: node build-ledger.mjs
+
+      - name: Installer le robot
+        run: |
+          if grep -q FULL_REBUILD build-ledger.mjs 2>/dev/null; then echo "Déjà installé"; exit 0; fi
+          cat > build-ledger.mjs <<'FIN_ROBOT'
+          // Lit l'historique RentBack sur la blockchain et écrit ledger.json
+          import { readFile, writeFile } from "node:fs/promises";
+          import { PublicKey } from "@solana/web3.js";
+
+          const FILE = "ledger.json";
+          const html = await readFile("index.html", "utf8");
+          const block = /const CONFIG = (\{[\s\S]*?\n\});/.exec(html.replace(/\r\n/g, "\n"));
+          if (!block) throw new Error("CONFIG introuvable dans index.html");
+          const CONFIG = new Function("return " + block[1])();
+
+          const API_KEY = process.env.HELIUS_KEY || CONFIG.HELIUS_KEY;
+          const FEE_WALLETS = [...new Set([CONFIG.FEE_WALLET, ...(CONFIG.OLD_FEE_WALLETS || [])].filter(Boolean))];
+          const REG_WALLET = CONFIG.REF_REGISTRY_WALLET || CONFIG.FEE_WALLET;
+          const MEMO_ID = "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr";
+          const OP_PROGRAMS = [
+            "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+            "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+            "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
+            "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA",
+          ];
+          const ATA_RENT = 2039280;
+          const REGISTRY = PublicKey.findProgramAddressSync(
+            [new TextEncoder().encode("rentback-ref"), new PublicKey(REG_WALLET).toBytes()],
+            new PublicKey(MEMO_ID)
+          )[0].toBase58();
+
+          const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+          const isFeeWallet = (a) => FEE_WALLETS.includes(a);
+          const emptySource = () => ({ newest: null, oldest: null, complete: false });
+          const emptyLedger = () => ({
+            v: 2, regWallet: REG_WALLET,
+            sources: Object.fromEntries(FEE_WALLETS.map((w) => [w, emptySource()])),
+            ops: 0, total: 0, first: 0, users: {}, refs: {}, recent: [],
+            reg: { ...emptySource(), list: [] },
+          });
+          const isValid = (x) => x?.v === 2 && x.regWallet === REG_WALLET && x.sources
+            && Object.keys(x.sources).length === FEE_WALLETS.length && FEE_WALLETS.every((w) => x.sources[w])
+            && typeof x.ops === "number" && x.users && x.refs && Array.isArray(x.recent) && Array.isArray(x.reg?.list);
+
+          async function getPage(address, before, until) {
+            const url = "https://api.helius.xyz/v0/addresses/" + address + "/transactions?api-key=" + API_KEY + "&limit=100"
+              + (before ? "&before=" + before : "") + (until ? "&until=" + until : "");
+            for (let attempt = 0; ; attempt++) {
+              let res;
+              try { res = await fetch(url, { signal: AbortSignal.timeout(30000) }); }
+              catch (e) {
+                if (attempt >= 5) throw new Error("Helius injoignable");
+                await sleep(2000 * (attempt + 1)); continue;
+              }
+              if (res.ok) return { txs: await res.json() };
+              if ((res.status === 429 || res.status >= 500) && attempt < 5) { await sleep(2000 * (attempt + 1)); continue; }
+              const text = await res.text().catch(() => "");
+              const m = /before[\s\S]*?([1-9A-HJ-NP-Za-km-z]{80,90})/.exec(text);
+              if (m && m[1] !== before) return { txs: [], skip: m[1] };
+              throw new Error("Helius HTTP " + res.status + " : " + text.slice(0, 200));
+            }
+          }
+          async function walk(address, { before = null, until = null, onPage }) {
+            for (;;) {
+              const { txs, skip } = await getPage(address, before, until);
+              if (skip) { before = skip; continue; }
+              if (!Array.isArray(txs) || !txs.length) return;
+              if (onPage(txs) === false) return;
+              before = txs[txs.length - 1].signature;
+              await sleep(300);
+            }
+          }
+          // Nouvelles transactions d'abord, puis les anciennes jusqu'à la toute première
+          async function sync(address, S, addNew, addOld) {
+            if (S.newest) {
+              const fresh = [];
+              await walk(address, { until: S.newest, onPage: (txs) => {
+                const k = txs.findIndex((x) => x.signature === S.newest);
+                fresh.push(...(k < 0 ? txs : txs.slice(0, k)));
+                if (k >= 0) return false;
+              }});
+              if (fresh.length) { addNew(fresh); S.newest = fresh[0].signature; }
+            }
+            if (!S.complete || !S.newest) {
+              await walk(address, { before: S.oldest, onPage: (txs) => {
+                addOld(txs);
+                S.newest ||= txs[0].signature;
+                S.oldest = txs[txs.length - 1].signature;
+              }});
+              S.complete = true;
+            }
+          }
+
+          // Mêmes règles que index.html
+          function parseOp(tx, feeAddr) {
+            if (tx.transactionError || !(tx.instructions || []).some((i) => OP_PROGRAMS.includes(i.programId))) return null;
+            const nt = tx.nativeTransfers || [];
+            const pay = nt.filter((x) => isFeeWallet(x.toUserAccount) && !isFeeWallet(x.fromUserAccount))
+              .sort((a, b) => b.amount - a.amount || (a.toUserAccount < b.toUserAccount ? -1 : 1))[0];
+            if (!pay || pay.toUserAccount !== feeAddr) return null;
+            const user = pay.fromUserAccount;
+            const cands = nt.filter((x) => x.fromUserAccount === user && x.toUserAccount !== feeAddr
+              && x.toUserAccount !== user && x.amount <= pay.amount);
+            const refT = cands.find((x) => Math.abs(x.amount - (x.amount + pay.amount) * CONFIG.REFERRAL_SHARE / 100) < 1)
+              || cands.filter((x) => x.amount !== ATA_RENT).sort((a, b) => b.amount - a.amount)[0];
+            const toRef = refT ? refT.amount : 0, fee = pay.amount + toRef;
+            const change = (tx.accountData || []).find((d) => d.account === user)?.nativeBalanceChange;
+            const net = change != null ? change + (tx.feePayer === user ? tx.fee || 0 : 0)
+              : Math.round(fee * (100 / CONFIG.FEE_PERCENT - 1));
+            return { user, fee, net, ref: refT?.toUserAccount || null, toRef, ts: tx.timestamp || 0, sig: tx.signature };
+          }
+          function addRecent(list, item, max) {
+            list.push(item); list.sort((a, b) => b[2] - a[2]);
+            if (list.length > max) list.length = max;
+          }
+          function applyOp(L, op) {
+            const u = (L.users[op.user] ||= [0, 0, 0]);
+            u[0] += 1; u[1] += op.net + op.fee; u[2] = Math.max(u[2], op.ts);
+            L.ops += 1; L.total += op.net + op.fee;
+            if (op.ts && (!L.first || op.ts < L.first)) L.first = op.ts;
+            addRecent(L.recent, [op.user, op.net, op.ts, op.sig], 30);
+            if (op.ref && op.toRef > 0) {
+              const r = (L.refs[op.ref] ||= { e: 0, n: 0, f: {}, r: [] });
+              r.e += op.toRef; r.n += 1; r.f[op.user] = 1;
+              addRecent(r.r, [op.user, op.toRef, op.ts, op.sig], 10);
+            }
+          }
+
+          const B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+          function b58decode(s) {
+            let n = 0n;
+            for (const c of s) { const i = B58.indexOf(c); if (i < 0) throw new Error("base58"); n = n * 58n + BigInt(i); }
+            const out = [];
+            while (n > 0n) { out.unshift(Number(n % 256n)); n /= 256n; }
+            for (const c of s) { if (c === "1") out.unshift(0); else break; }
+            return new Uint8Array(out);
+          }
+          function memoCode(tx) {
+            for (const i of tx.instructions || []) {
+              if (i.programId !== MEMO_ID || !i.data) continue;
+              try {
+                const m = /^rentback-ref:([a-z0-9_-]{3,20})$/.exec(new TextDecoder().decode(b58decode(i.data)));
+                if (m) return m[1];
+              } catch {}
+            }
+            return null;
+          }
+          const regEntries = (txs) => txs.filter((tx) => !tx.transactionError)
+            .map((tx) => [memoCode(tx), tx.feePayer]).filter(([c]) => c).reverse();
+
+          let old = null;
+          try { old = JSON.parse(await readFile(FILE, "utf8")); } catch {}
+          const reuse = process.env.FULL_REBUILD !== "true" && isValid(old);
+          const L = reuse ? old : emptyLedger();
+          const content = (x) => JSON.stringify({ ...x, at: 0 });
+          const start = reuse ? content(L) : "";
+          const lastAt = L.at || 0;
+          console.log(reuse ? "Reprise de ledger.json" : "Lecture complète depuis le début");
+
+          let failed = false;
+          const attempt = async (name, fn) => {
+            try { await fn(); console.log("OK :", name); }
+            catch (e) { failed = true; console.error("ÉCHEC :", name, "-", e.message); }
+          };
+          for (const w of FEE_WALLETS) {
+            const add = (txs) => { for (const tx of txs) { const op = parseOp(tx, w); if (op) applyOp(L, op); } };
+            await attempt("wallet " + w, () => sync(w, L.sources[w], add, add));
+          }
+          await attempt("codes de parrainage", () => sync(REGISTRY, L.reg,
+            (txs) => L.reg.list.push(...regEntries(txs)),
+            (txs) => L.reg.list.unshift(...regEntries(txs))));
+
+          if (content(L) !== start || (!failed && Date.now() - lastAt > 20 * 3600e3)) {
+            if (!failed) L.at = Date.now();
+            await writeFile(FILE, JSON.stringify(L));
+            console.log("ledger.json écrit");
+          } else console.log("Rien de nouveau");
+          console.log(L.ops + " opérations, " + Object.keys(L.users).length + " wallets, " + L.reg.list.length + " codes");
+          if (failed) process.exitCode = 1;
+          FIN_ROBOT
+
+      - name: Installer le panel admin
+        run: |
+          if [ ! -f admin.js ]; then
+          cat > admin.js <<'FIN_ADMIN'
+          /* Panel admin : affiché seulement pour CONFIG.FEE_WALLET */
+          (function () {
+            "use strict";
+            const isAdmin = () => !!owner && owner.toBase58() === CONFIG.FEE_WALLET;
+            const num = (n) => Number(n || 0).toLocaleString("fr-FR");
+            const day = (ts) => (ts ? new Date(ts * 1000).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }) : "—");
+            const link = (a) => '<a href="https://solscan.io/account/' + esc(a) + '" target="_blank" rel="noopener" title="' + esc(a) + '">' + esc(short(a)) + "</a>";
+            const stat = (k, v, s) => '<div class="stat"><div class="k">' + k + '</div><div class="v">' + v + '</div><div class="s">' + (s || "") + "</div></div>";
+            const table = (heads, rows) => '<div class="card flush" style="overflow-x:auto"><table><thead><tr>' + heads.map((h) => "<th>" + h + "</th>").join("") +
+              "</tr></thead><tbody>" + (rows.length ? rows.map((r) => "<tr>" + r.map((c) => "<td>" + c + "</td>").join("") + "</tr>").join("")
+              : '<tr><td colspan="' + heads.length + '" class="muted">Rien à afficher.</td></tr>') + "</tbody></table></div>";
+
+            const section = document.createElement("section");
+            section.dataset.section = "admin";
+            section.className = "hidden";
+            section.innerHTML = '<h1>Admin</h1><div id="admLocked" class="card muted">Accès réservé au wallet de frais.</div>' +
+              '<div id="admBody" class="hidden"><p class="sub" id="admState"></p><div class="grid" id="admStats"></div>' +
+              '<div class="actions"><button class="btn ghost small" id="admRefresh">Actualiser</button><button class="btn ghost small" id="admCsv">Exporter les utilisateurs (CSV)</button></div>' +
+              '<h2>Utilisateurs</h2><input id="admSearch" placeholder="Chercher une adresse ou un code" autocomplete="off" style="margin-bottom:12px"><div id="admUsers"></div>' +
+              '<h2>Parrains</h2><div id="admRefs"></div><h2>Codes réservés</h2><div id="admCodes"></div><h2>Dernières opérations</h2><div id="admOps"></div></div>';
+            document.querySelector("main.content").appendChild(section);
+
+            const nav = document.createElement("a");
+            nav.href = "#admin";
+            nav.dataset.view = "admin";
+            nav.className = "hidden";
+            nav.innerHTML = '<svg class="i"><use href="#ic-shield"/></svg><span>Admin</span>';
+            document.querySelector(".dnav").appendChild(nav);
+
+            const codeOf = (a) => regCache?.byWallet[a] || "";
+            const users = () => Object.entries(ledger.users).map(([a, u]) => ({ a, ops: u[0], total: u[1], last: u[2] })).sort((x, y) => y.total - x.total);
+
+            function drawUsers() {
+              const q = $("admSearch").value.trim().toLowerCase();
+              const list = users().filter((u) => !q || u.a.toLowerCase().includes(q) || codeOf(u.a).includes(q));
+              $("admUsers").innerHTML = table(["Wallet", "Code", "Opérations", "Récupéré", "Dernière activité"],
+                list.slice(0, 200).map((u) => [link(u.a), esc(codeOf(u.a) || "—"), num(u.ops), fmt(u.total, 4), day(u.last)])) +
+                '<p class="muted">' + num(list.length) + " wallet(s)" + (list.length > 200 ? ", 200 affichés. Le CSV contient tout." : "") + "</p>";
+            }
+
+            async function draw(force) {
+              const ok = isAdmin();
+              $("admLocked").classList.toggle("hidden", ok);
+              $("admBody").classList.toggle("hidden", !ok);
+              if (!ok) return;
+              $("admState").textContent = "Chargement…";
+              try {
+                await loadServiceData(force);
+                await loadRegistry(force).catch(() => {});
+                const balance = await connection.getBalance(feeWallet).catch(() => null);
+                if (!isAdmin()) return;
+                const L = ledger, all = users(), now = Date.now() / 1000;
+                const active = (d) => all.filter((u) => now - u.last < d * 86400).length;
+                const paid = Object.values(L.refs).reduce((s, r) => s + r.e, 0);
+                const fees = Math.max(0, L.total * CONFIG.FEE_PERCENT / 100 - paid);
+                $("admState").textContent = (ledgerComplete(L) ? "Historique complet. " : "Historique encore en lecture. ") +
+                  "Dernière mise à jour : " + (L.at ? day(L.at / 1000) : "—");
+                $("admStats").innerHTML =
+                  stat("Solde du wallet de frais", balance == null ? "—" : fmt(balance, 4), balance == null ? "" : usd(balance)) +
+                  stat("Frais gagnés (estimation)", fmt(fees, 4), "maximum, hors part des parrains") +
+                  stat("Versé aux parrains", fmt(paid, 4), usd(paid)) +
+                  stat("SOL récupérés", fmt(L.total, 3), usd(L.total)) +
+                  stat("Utilisateurs", num(all.length), num(active(1)) + " actifs sur 24 h, " + num(active(7)) + " sur 7 j") +
+                  stat("Opérations", num(L.ops), "depuis le " + day(L.first));
+                drawUsers();
+                $("admRefs").innerHTML = table(["Parrain", "Code", "Filleuls", "Opérations", "Gagné"],
+                  Object.entries(L.refs).sort((a, b) => b[1].e - a[1].e).slice(0, 100)
+                    .map(([a, r]) => [link(a), esc(codeOf(a) || "—"), num(Object.keys(r.f).length), num(r.n), fmt(r.e, 6)]));
+                $("admCodes").innerHTML = table(["Code", "Wallet"],
+                  Object.entries(regCache?.codes || {}).map(([c, a]) => [esc(c), link(a)]));
+                $("admOps").innerHTML = table(["Date", "Wallet", "Reçu", "Transaction"],
+                  L.recent.map(([a, net, ts, sig]) => [day(ts), link(a), fmt(net, 4), '<a href="https://solscan.io/tx/' + esc(sig) + '" target="_blank" rel="noopener">Solscan</a>']));
+              } catch (e) {
+                console.error("[RentBack] admin", e);
+                $("admState").textContent = "Lecture impossible pour le moment. Cliquez sur Actualiser.";
+              }
+            }
+
+            $("admSearch").oninput = () => { if (isAdmin() && ledger) drawUsers(); };
+            $("admRefresh").onclick = async () => { $("admRefresh").disabled = true; await draw(true); $("admRefresh").disabled = false; };
+            $("admCsv").onclick = () => {
+              if (!isAdmin() || !ledger) return;
+              const rows = [["wallet", "code", "operations", "sol_recuperes", "derniere_activite"],
+                ...users().map((u) => [u.a, codeOf(u.a), u.ops, (u.total / 1e9).toFixed(9), u.last ? new Date(u.last * 1000).toISOString() : ""])];
+              const a = document.createElement("a");
+              a.href = URL.createObjectURL(new Blob([rows.map((r) => r.join(",")).join("\n")], { type: "text/csv" }));
+              a.download = "rentback-utilisateurs.csv";
+              document.body.appendChild(a); a.click(); a.remove();
+              setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+            };
+
+            VIEWS.push("admin");
+            const baseView = onView, baseIdentity = renderIdentity;
+            onView = function (v) { baseView(v); if (v === "admin") draw(); };
+            renderIdentity = function () {
+              baseIdentity();
+              nav.classList.toggle("hidden", !isAdmin());
+              if (!isAdmin()) { $("admBody").classList.add("hidden"); $("admLocked").classList.remove("hidden"); }
+            };
+            renderIdentity();
+            if (location.hash === "#admin") route();
+          })();
+          FIN_ADMIN
+          fi
+          node - <<'FIN_INDEX'
+          const fs = require("fs");
+          const html = fs.readFileSync("index.html", "utf8");
+          if (html.includes("admin.js") || html.includes("admLocked")) {
+            console.log("Panel déjà branché");
+          } else {
+            const i = html.lastIndexOf("</body>");
+            if (i < 0) throw new Error("</body> introuvable dans index.html");
+            fs.writeFileSync("index.html", html.slice(0, i) + '<script src="admin.js"></script>\n' + html.slice(i));
+            console.log("Panel branché dans index.html");
+          }
+          FIN_INDEX
+
+      - name: Installer le module Solana
+        run: npm install --no-save --no-package-lock @solana/web3.js@1.98.0
+
+      - name: Lire la blockchain
+        run: node build-ledger.mjs
         env:
           HELIUS_KEY: ${{ secrets.HELIUS_KEY }}
-      - name: Publier ledger.json s'il a changé
+          FULL_REBUILD: ${{ inputs.full }}
+
+      - name: Publier
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
         run: |
-          [ -f ledger.json ] || exit 0
-          git config user.name "rentback-bot"
-          git config user.email "rentback-bot@users.noreply.github.com"
-          git add ledger.json
-          git diff --cached --quiet || (git commit -m "Classement : mise à jour" && git pull --rebase --quiet && git push)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for f in index.html admin.js build-ledger.mjs ledger.json; do
+            if [ -f "$f" ]; then git add "$f"; fi
+          done
+          if git diff --cached --quiet; then echo "Rien à publier"; exit 0; fi
+          git commit -m "Mise à jour du classement"
+          git pull --rebase
+          git push
+          gh api -X POST "repos/$REPO/pages/builds" || echo "Publication Pages à vérifier"
