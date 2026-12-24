@@ -30,12 +30,12 @@ const emptySource = () => ({ newest: null, oldest: null, complete: false });
 const emptyLedger = () => ({
   v: 2, regWallet: REG_WALLET,
   sources: Object.fromEntries(FEE_WALLETS.map((w) => [w, emptySource()])),
-  ops: 0, total: 0, first: 0, users: {}, refs: {}, recent: [],
+  ops: 0, total: 0, first: 0, days: {}, firsts: {}, users: {}, refs: {}, recent: [],
   reg: { ...emptySource(), list: [] },
 });
 const isValid = (x) => x?.v === 2 && x.regWallet === REG_WALLET && x.sources
   && Object.keys(x.sources).length === FEE_WALLETS.length && FEE_WALLETS.every((w) => x.sources[w])
-  && typeof x.ops === "number" && x.users && x.refs && Array.isArray(x.recent) && Array.isArray(x.reg?.list);
+  && typeof x.ops === "number" && x.days && x.firsts && x.users && x.refs && Array.isArray(x.recent) && Array.isArray(x.reg?.list);
 
 async function getPage(address, before, until) {
   const url = "https://api.helius.xyz/v0/addresses/" + address + "/transactions?api-key=" + API_KEY + "&limit=100"
@@ -112,6 +112,11 @@ function applyOp(L, op) {
   const u = (L.users[op.user] ||= [0, 0, 0]);
   u[0] += 1; u[1] += op.net + op.fee; u[2] = Math.max(u[2], op.ts);
   L.ops += 1; L.total += op.net + op.fee;
+  if (op.ts) { // [opérations, SOL récupérés, frais gardés] par jour
+    const d = (L.days[new Date(op.ts * 1000).toISOString().slice(0, 10)] ||= [0, 0, 0]);
+    d[0] += 1; d[1] += op.net + op.fee; d[2] += op.fee - op.toRef;
+    L.firsts[op.user] = Math.min(L.firsts[op.user] || op.ts, op.ts);
+  }
   if (op.ts && (!L.first || op.ts < L.first)) L.first = op.ts;
   addRecent(L.recent, [op.user, op.net, op.ts, op.sig], 30);
   if (op.ref && op.toRef > 0) {
